@@ -8,8 +8,6 @@ __pycache__/
 dist/
 build/
 node_modules/
-# Built UI (source is in web/; rebuild with: cd web && npm run build)
-/src/goldfish/web/
 
 # Editor settings and private project notes: kept locally, not published
 .vscode/

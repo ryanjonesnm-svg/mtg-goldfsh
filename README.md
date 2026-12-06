@@ -15,21 +15,24 @@ produced by or endorsed by Scryfall, Commander Spellbook or Wizards of the Coast
 
 ## Quick start
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). The app also needs
-[Node.js](https://nodejs.org) 20 or later, once, to build the page.
+Requires only [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12
+or later if the computer does not have it. Install it with
+`winget install astral-sh.uv` (Windows), `brew install uv` (macOS) or
+[uv's installer](https://docs.astral.sh/uv/getting-started/installation/), then
+reopen the terminal. Then clone this repository and run these in its folder.
 
 The app, in your browser:
 
 ```
-uv sync
-cd web && npm install && npm run build && cd ..   # builds the page into src/goldfish/web
-uv run goldfish serve                             # opens http://127.0.0.1:8765
+uv run goldfish serve        # opens http://127.0.0.1:8765
 ```
+
+The first run installs what the tool needs (and Python, if missing) before it
+starts. Node.js is only needed to change the page itself (see [The app](#the-app)).
 
 The terminal:
 
 ```
-uv sync
 uv run goldfish cards                       # download Scryfall and Commander Spellbook data once (about 26 and 35 MB)
 uv run goldfish check examples/azorius_arbiter.txt --config examples/azorius_arbiter.yaml
 uv run goldfish sim examples/azorius_arbiter.txt --config examples/azorius_arbiter.yaml --html out/report.html
@@ -453,9 +456,12 @@ The combo data is not shipped with the tool: Commander Spellbook's data would
 need its maintainers' permission to redistribute.
 
 The page itself is built from `web/` (React and TypeScript) into
-`src/goldfish/web/`, which is not checked in: run `npm run build` in `web/`
-after pulling changes to it. For working on the page, `npm run dev` in `web/`
-serves it with live reload and forwards `/api` to a running `goldfish serve`.
+`src/goldfish/web/`. The built files are checked in, so running the app needs
+no Node.js. After changing anything in `web/`, rebuild with Node.js 20 or later
+(`npm install` once, then `npm run build`, in `web/`) and commit the rebuilt
+`src/goldfish/web/` along with your change; otherwise the app keeps serving the
+old page. For working on the page, `npm run dev` in `web/` serves it with live
+reload and forwards `/api` to a running `goldfish serve`.
 
 ## How it decides things
 
