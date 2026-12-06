@@ -68,7 +68,8 @@ def apply_card_scripts(deck: Deck, scripts_dir: str | None) -> None:
 
 def _match_lines(parsed: ParsedDeck, index: CardIndex, deck: Deck) -> dict[str, _Entry]:
     """Every decklist line matched against Scryfall, duplicates merged, in list
-    order. Unmatched names stay in as placeholders (DECISIONS.md section 1)."""
+    order. Unmatched names stay in as placeholders: the deck is checked and
+    simulated anyway, with a warning, rather than refused."""
     entries: dict[str, _Entry] = {}
     for line in parsed.lines:
         if line.excluded:
@@ -100,7 +101,7 @@ def _match_lines(parsed: ParsedDeck, index: CardIndex, deck: Deck) -> dict[str, 
 def _commanders(entries: dict[str, _Entry], index: CardIndex, commander_names: list[str] | None,
                 warnings: list[Warning_]) -> list[str]:
     """The --commander names if given (added to the deck when missing), else the
-    cards the list marks as commanders (DECISIONS.md section 2)."""
+    cards the list marks as commanders."""
     if not commander_names:
         found = [nm for nm, e in entries.items() if e.commander_hint and e.record is not None]
         if not found:

@@ -97,7 +97,7 @@ class LandPlay:
         return self._etb_untapped(lf, exclude_hand_cid=cid), lf.mana, None
 
     def choose_land(self):
-        """The spec's heuristic: untapped if it lets us cast something, else tapped,
+        """Untapped if it lets us cast something this turn, else tapped,
         and among equals the land producing the colour we have fewest sources of."""
         normal = [c for c in dict.fromkeys(self.hand) if self.cards[c].is_land]
         pool = normal or [c for c in dict.fromkeys(self.hand) if self.cards[c].is_mdfc_land]

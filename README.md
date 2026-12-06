@@ -282,8 +282,8 @@ What it cannot say, also printed in every check:
   card you would add may be better or worse.
 - The thresholds (the bracket bars, 2 points, 5% colour screw, 10% empty hand
   stalls) are judgement calls, not established standards. Land advice comes
-  only from the experiments, not from a published land count formula (see
-  `DECISIONS.md`).
+  only from the experiments on your own deck, never from a published land
+  count formula.
 - The bracket estimate is a floor from what the tool can see, not a ruling: see
   [Bracket estimate](#bracket-estimate) for what it cannot see.
 - Milestones without a target turn are reported but not judged. With no target
@@ -621,11 +621,11 @@ This tool is not a rules engine, and it should not be mistaken for one.
 - No opponents who act. Since the kill clock was added, opponents exist as life
   totals, poison counters, commander damage taken and a library, and they take
   a turn that only draws a card, but they never cast anything, block, remove
-  anything or gain life. Your own life total starts at 40
-  and only changes through your own cards (life gain, lifelink, damage to each
-  player); life payments (shock lands, painlands, Phyrexian mana) are still
-  treated as free. (SPEC.md section 9 lists combat and life totals as
-  non-goals; DECISIONS.md section 10 records why that changed.)
+  anything or gain life. Your own life total starts at 40 and only changes
+  through your own cards (life gain, lifelink, damage to each player); life
+  payments (shock lands, painlands, Phyrexian mana) are still treated as free.
+  The first version left combat and life totals out altogether; they were added
+  so the tool can say how fast a deck kills a table that does nothing.
 - No stack, no priority, no instant speed responses, no counterspells resolving.
   Removal and counterspells are held, never cast.
 - It does not handle cascade, extra turns, extra combats, copies of
@@ -707,4 +707,3 @@ report, compare, data status, charts).
   cache accepts either. Data is cached under `%LOCALAPPDATA%\mtg-goldfish`
   (Windows) or `~/.cache/mtg-goldfish`, overridable with `GOLDFISH_CACHE` or
   `--cache-dir`.
-- Decisions taken before the build are recorded in `DECISIONS.md`.

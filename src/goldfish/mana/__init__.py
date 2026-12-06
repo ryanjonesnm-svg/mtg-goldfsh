@@ -3,7 +3,7 @@
     colours.py   colours as bit masks
     cost.py      mana costs: parsing, adding, counting pips
     sources.py   what a mana source can make, and at what cost
-    payment.py   can a pool pay a cost: a bipartite matching (SPEC.md section 4)"""
+    payment.py   can a pool pay a cost: a bipartite matching, never a count of sources"""
 
 from goldfish.mana.colours import WUBRG, B, C, G, R, U, W, letters_of, mask_of
 from goldfish.mana.cost import Cost, parse_cost

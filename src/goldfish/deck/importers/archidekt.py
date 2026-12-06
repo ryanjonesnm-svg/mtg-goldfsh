@@ -33,7 +33,7 @@ def parse_archidekt(data: dict, url: str = "") -> Imported:
         cats = [c for c in entry.get("categories") or [] if c]
         # A card is out of the deck when any of its categories is marked "not in
         # deck" (Maybeboard, Sideboard, ...). On real decks this agrees with
-        # deciding by the first category; see DECISIONS.md section 6.
+        # deciding by the first category.
         if any(not included.get(c, True) for c in cats):
             excluded.append((qty, name))
         elif entry.get("companion"):

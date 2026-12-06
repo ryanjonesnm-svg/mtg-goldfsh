@@ -13,7 +13,7 @@ STARTING_LIFE = 40  # every player's, in Commander
 
 # The deck check's on-track bar: the share of games that must reach a milestone
 # by its target turn. It rises with the Commander bracket, because a higher
-# bracket expects a deck to do its thing more reliably (DECISIONS.md section 8).
+# bracket expects a deck to do its thing more reliably.
 BRACKET_ON_TRACK_PCT = {1: 50.0, 2: 65.0, 3: 75.0, 4: 85.0, 5: 95.0}
 DEFAULT_ON_TRACK_PCT = 75.0  # with no bracket and no estimate (the deck check always makes one)
 

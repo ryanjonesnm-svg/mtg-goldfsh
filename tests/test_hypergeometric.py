@@ -1,4 +1,5 @@
-"""SPEC section 7: the opening hand must match the hypergeometric closed form.
+"""The opening hand must match the hypergeometric closed form: if it does not,
+nothing built on top of it can be trusted.
 
 This drives the engine's own opening hand code (Game.opening_hand: seeded
 permutation, top seven), with a keep-everything policy so no mulligan

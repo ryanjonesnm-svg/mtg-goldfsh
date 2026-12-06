@@ -13,7 +13,7 @@ exactly the same parsing and card matching:
 
 Sites without a public endpoint we may use return PasteNeeded, with the steps
 to copy the deck's text export by hand. Status of each site, checked on
-6 December 2026, is in DECISIONS.md section 6.
+6 December 2026, is in the README (Importing from deck sites).
 
 Only the hosts listed in SITES are ever contacted, so a hosted version of the
 app cannot be used to fetch arbitrary URLs.

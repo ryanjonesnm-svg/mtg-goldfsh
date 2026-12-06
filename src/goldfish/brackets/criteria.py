@@ -6,7 +6,7 @@ BRACKET_NAMES = {1: "Exhibition", 2: "Core", 3: "Upgraded", 4: "Optimized", 5: "
 # "Generally, you should expect to be able to play at least N turns before you win or lose." Bracket 5: any turn.
 MIN_TURNS = {1: 9, 2: 8, 3: 6, 4: 4}
 GAME_CHANGER_LIMIT = {1: 0, 2: 0, 3: 3}  # brackets 4 and 5: no limit
-TOO_FAST_PCT = 25.0  # the player's choice (DECISIONS.md section 10)
+TOO_FAST_PCT = 25.0  # the player's choice: too fast for a bracket when this share of games win by its turn (MIN_TURNS)
 
 CAVEATS = [
     "Wizards says a bracket is about intent, and that one fast game does not move a deck up. The estimate is a floor "

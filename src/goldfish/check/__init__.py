@@ -21,7 +21,7 @@ Four layers:
    "two more lands raise this from 61% to 68%" is measured, not guessed.
 
 Land and colour advice comes only from these experiments on the player's own
-deck, never from published formulas (DECISIONS.md section 9). A goldfish has no
+deck, never from published formulas. A goldfish has no
 opponent, so interaction is only ever measured as a cost, never as a benefit.
 
     run.py          run_check(): the whole check

@@ -1,4 +1,4 @@
-"""Exact castability (SPEC section 4): bipartite matching, never a count of sources."""
+"""Exact castability: bipartite matching, never a count of sources."""
 
 from __future__ import annotations
 
