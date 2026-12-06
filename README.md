@@ -13,24 +13,68 @@ Card data from [Scryfall](https://scryfall.com). Combo data from
 [Commander Spellbook](https://commanderspellbook.com). This project is not
 produced by or endorsed by Scryfall, Commander Spellbook or Wizards of the Coast.
 
-## Quick start
+## Getting started
 
-Requires only [uv](https://docs.astral.sh/uv/), which also fetches Python 3.12
-or later if the computer does not have it. Install it with
-`winget install astral-sh.uv` (Windows), `brew install uv` (macOS) or
-[uv's installer](https://docs.astral.sh/uv/getting-started/installation/), then
-reopen the terminal. Then clone this repository and run these in its folder.
+The only thing to install is [uv](https://docs.astral.sh/uv/). It runs the
+tool and fetches Python 3.12 or later by itself if the computer does not have
+it. Node.js is not needed: it is only for changing the page itself (see
+[Working on the code](#working-on-the-code)).
 
-The app, in your browser:
+### 1. Install uv (once)
+
+In a terminal (on Windows, PowerShell or the terminal in VS Code):
+
+| System | Command |
+|---|---|
+| Windows | `winget install astral-sh.uv` |
+| macOS | `brew install uv` (with [Homebrew](https://brew.sh)) |
+| Linux, or macOS without Homebrew | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+
+Then close the terminal and open a new one, so it finds the `uv` command.
+Other ways to install it are on
+[uv's installation page](https://docs.astral.sh/uv/getting-started/installation/).
+
+### 2. Get the code
+
+**With Git** (install it with `winget install Git.Git` on Windows or
+`brew install git` on macOS if you do not have it): copy the address from the
+green **Code** button on this repository's GitHub page, then
 
 ```
-uv run goldfish serve        # opens http://127.0.0.1:8765
+git clone <the address you copied>
+cd mtg-goldfsh
 ```
 
-The first run installs what the tool needs (and Python, if missing) before it
-starts. Node.js is only needed to change the page itself (see [The app](#the-app)).
+**Without Git**: on the same **Code** button choose **Download ZIP**, unzip it,
+and open a terminal in the unzipped folder (on Windows, right-click the folder
+and choose **Open in Terminal**).
 
-The terminal:
+### 3. Start the app
+
+In the project folder:
+
+```
+uv run goldfish serve
+```
+
+The first run installs what the tool needs (and Python, if missing), then the
+app opens in your browser at http://127.0.0.1:8765. On the very first start it
+also downloads the card data from Scryfall (about 26 MB) and the combo data
+from Commander Spellbook (about 35 MB); later starts use the saved copies.
+
+Keep the terminal open while you use the app; press **Ctrl+C** in it to stop.
+Next time, open a terminal in the project folder and run the same command.
+
+To try it, paste a decklist or a deck link (Archidekt works directly), or the
+example in `examples/azorius_arbiter.txt`. [The app](#the-app) walks through
+the three steps.
+
+To start it without a terminal window, use the `goldfish-app` launcher that the
+first run creates: on Windows `.venv\Scripts\goldfish-app.exe` in the project
+folder (make a desktop shortcut to it), on macOS and Linux `.venv/bin/goldfish-app`.
+It logs to `app.log` in the data folder (see [Uninstalling](#uninstalling)).
+
+### Or use the terminal
 
 ```
 uv run goldfish cards                       # download Scryfall and Commander Spellbook data once (about 26 and 35 MB)
@@ -38,9 +82,40 @@ uv run goldfish check examples/azorius_arbiter.txt --config examples/azorius_arb
 uv run goldfish sim examples/azorius_arbiter.txt --config examples/azorius_arbiter.yaml --html out/report.html
 ```
 
+All the commands and their options are under [Commands](#commands).
+
 10,000 games take a few seconds: games run in parallel worker processes, and
 because every game has its own seed the result does not depend on the split. A
 full deck check, with its experiments, takes about 10 seconds.
+
+### Updating
+
+With Git, run `git pull` in the project folder. Without Git, download the ZIP
+again and use the new folder. Either way, the next `uv run` picks up any new
+requirements by itself. Card and combo data refresh themselves daily.
+
+### If something goes wrong
+
+- **"uv is not recognized" or "command not found"**: the terminal was opened
+  before uv was installed. Close it and open a new one (in VS Code, restart
+  VS Code).
+- **The browser does not open**: go to http://127.0.0.1:8765 yourself.
+- **"Something is already running at http://127.0.0.1:8765"**: the app is
+  already running in another terminal, and that one is opened instead. To run a
+  second copy, use `uv run goldfish serve --port 8766`.
+- **The card data will not download** (no internet, or a network that blocks
+  it): the page says so, keeps trying by itself, and has a button to retry at
+  once. `uv run goldfish cards` retries from the terminal.
+- **The page says it has not been built**: this copy is missing
+  `src/goldfish/web/`. Get the code again (step 2).
+
+### Uninstalling
+
+Delete the project folder, and the data folder the tool saves card data in:
+`%LOCALAPPDATA%\mtg-goldfish` on Windows (paste that into the File Explorer
+address bar), `~/.cache/mtg-goldfish` on macOS and Linux. `uv cache clean`
+clears uv's own download cache; uv itself is removed the way it was installed
+(for example `winget uninstall astral-sh.uv`).
 
 ## Commands
 
@@ -66,9 +141,6 @@ bar; leave it out if you are not sure, see [The deck check](#the-deck-check)),
 data: with none cached, it says that combos were not checked.
 `serve` takes `--port` (default 8765), `--host` (default 127.0.0.1, this computer
 only), `--no-browser`, `--offline`, `--scripts DIR` and `--workers`.
-
-Installing the package also installs `goldfish-app`, a launcher that starts the
-app without a terminal window (it logs to `app.log` in the cache directory).
 
 Every run is seeded and the seed is printed in the report and stored in the
 JSON. Without `--seed` a random one is chosen and recorded. The same seed gives
@@ -457,11 +529,8 @@ need its maintainers' permission to redistribute.
 
 The page itself is built from `web/` (React and TypeScript) into
 `src/goldfish/web/`. The built files are checked in, so running the app needs
-no Node.js. After changing anything in `web/`, rebuild with Node.js 20 or later
-(`npm install` once, then `npm run build`, in `web/`) and commit the rebuilt
-`src/goldfish/web/` along with your change; otherwise the app keeps serving the
-old page. For working on the page, `npm run dev` in `web/` serves it with live
-reload and forwards `/api` to a running `goldfish serve`.
+no Node.js. To change the page, see
+[Working on the code](#working-on-the-code).
 
 ## How it decides things
 
@@ -611,8 +680,8 @@ statistics.
 
 ## Validation
 
-`uv run pytest` runs the suite. It includes the check from the spec that the
-opening hand distribution matches the hypergeometric closed form
+`uv run pytest` runs the suite. It includes the check that the opening hand
+distribution matches the hypergeometric closed form
 `P(k) = C(L, k) C(N - L, 7 - k) / C(N, 7)`, run through the engine's own opening
 hand code at library sizes 99 and 98 (the commander starts in the command zone,
 so the library is never 100). Also: an all-Island deck always casts a one mana
@@ -707,6 +776,32 @@ The page's source is in `web/src/` (one component per file: deck, strategy,
 report, compare, data status, charts).
 
 ## Notes for maintainers
+
+### Working on the code
+
+In the project folder:
+
+```
+uv sync                          # the tool plus the development tools (pytest, ruff)
+uv run pytest                    # the test suite
+uv run ruff check src tests      # the linter
+```
+
+**Changing the page** needs [Node.js](https://nodejs.org) 20 or later
+(`winget install OpenJS.NodeJS.LTS` on Windows, `brew install node` on macOS).
+In `web/`:
+
+```
+npm install                      # once, and after the page's dependencies change
+npm run build                    # writes the page into src/goldfish/web/
+```
+
+Commit the rebuilt `src/goldfish/web/` along with your change in `web/`;
+otherwise the app keeps serving the old page. While working on it,
+`npm run dev` in `web/` serves the page with live reload and forwards `/api` to
+the app, so run `uv run goldfish serve --no-browser` in a second terminal.
+
+### Data and formats
 
 - Scryfall changed its bulk format: the `oracle_cards` entry now offers
   `jsonl_download_uri` (gzipped JSON Lines) and no longer `download_uri`. The

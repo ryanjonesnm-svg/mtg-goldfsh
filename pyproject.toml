@@ -31,7 +31,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/goldfish"]
-# The built UI is git-ignored (web/ is the source) but must ship in the wheel.
+# The built UI (from web/) is checked in so the app runs without Node.js; it ships in the wheel too.
 artifacts = ["src/goldfish/web/**"]
 
 [tool.pytest.ini_options]

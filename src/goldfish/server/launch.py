@@ -45,7 +45,8 @@ def serve(
         allowed = ["*"]
     app = create_app(Path(cache_dir) if cache_dir else None, offline, scripts_dir, allowed_hosts=allowed, workers=workers)
     if not web_page_built():
-        print("note: the web interface is not built (cd web && npm install && npm run build); the API still works", file=sys.stderr)
+        print("note: this copy is missing the built page (src/goldfish/web): get the code again, or build it "
+              "(cd web, npm install, npm run build). The API still works.", file=sys.stderr)
     print(f"mtg-goldfish {__version__} at {url}  (Ctrl+C to stop)", file=sys.stderr)
     if open_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()

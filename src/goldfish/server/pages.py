@@ -17,7 +17,9 @@ NOT_BUILT_PAGE = (
     "<!doctype html><meta charset=utf-8><title>mtg-goldfish</title>"
     "<body style='font-family:system-ui;max-width:40rem;margin:3rem auto;line-height:1.5'>"
     "<h1>The app's web pages have not been built yet</h1>"
-    "<p>The API is running. To build the interface, run these in the project folder (Node.js 20 or newer):</p>"
+    "<p>The API is running, but this copy of the project is missing the built page "
+    "(<code>src/goldfish/web</code>). Get the code again (<code>git pull</code>, or download it again), "
+    "or build the page yourself with Node.js 20 or newer, in the project folder:</p>"
     "<pre>cd web\nnpm install\nnpm run build</pre><p>then restart <code>goldfish serve</code>.</p>"
     f"<p><small>{SCRYFALL_CREDIT} {SPELLBOOK_CREDIT}</small></p></body>"
 )
