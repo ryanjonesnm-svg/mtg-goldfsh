@@ -1,0 +1,108 @@
+// Example Azorius list for the simulator. Mixed export formats on purpose.
+1x Grand Arbiter Augustin IV (2x2) 183 [Commander{top}]
+
+// Lands
+1 Command Tower
+1 Hallowed Fountain
+1 Glacial Fortress
+1 Seachrome Coast
+1 Port Town
+1 Sea of Clouds
+1 Irrigated Farmland
+1 Azorius Chancery
+1 Flooded Strand
+1 Prismatic Vista
+1 Fabled Passage
+1 Mystic Gate
+1 Adarkar Wastes
+1 Deserted Beach
+1 Skycloud Expanse
+1 Tundra
+1 Celestial Colonnade
+1 Reliquary Tower
+1 Ancient Tomb
+1 Otawara, Soaring City
+1 Emeria's Call // Emeria, Shattered Skyclave
+1 Sea Gate Restoration
+7 Plains
+7x Island (dsk) 279 [Land]
+
+// Ramp
+1x Sol Ring (c21) 263 [Ramp]
+1 Arcane Signet
+1 Azorius Signet
+1 Talisman of Progress
+1 Fellwar Stone
+1 Mind Stone
+1 Coldsteel Heart
+1 Gilded Lotus
+1 Lotus Petal
+1 Prismatic Lens
+1 Smothering Tithe
+
+// Draw
+1 Rhystic Study
+1 Mystic Remora
+1 Brainstorm
+1 Ponder
+1 Preordain
+1 Fact or Fiction
+1 Esper Sentinel
+1 The One Ring
+1 Mulldrifter
+
+// Tutors
+1 Enlightened Tutor
+1 Mystical Tutor
+1 Fabricate
+1 Recruiter of the Guard
+
+// Interaction
+1 Swords to Plowshares
+1 Path to Exile
+1 Counterspell
+1 Mana Drain
+1 Arcane Denial
+1 Cyclonic Rift
+1 Supreme Verdict
+1 Oblivion Ring
+1 Teferi's Protection
+1 Swan Song
+1 Dovin's Veto
+1 Generous Gift
+1 Force of Will
+
+// Plan
+1x Karn, the Great Creator [Win Condition]
+1x Mycosynth Lattice [Win Condition]
+
+// Creatures
+1 Hushbringer
+1 Thassa's Oracle
+1 Drannith Magistrate
+1 Grand Abolisher
+1 Spirit of the Labyrinth
+1 Archon of Emeria
+1 Linvala, Keeper of Silence
+1 Thalia, Guardian of Thraben
+1 Aven Mindcensor
+1 Teferi, Time Raveler
+1 Lavinia, Azorius Renegade
+1 Dovin, Hand of Control
+1 Kami of the Crescent Moon
+1 Narset, Parter of Veils
+1 Elspeth, Sun's Champion
+1 Brazen Borrower
+
+// Stax
+1 Ghostly Prison
+1 Propaganda
+1 Sphere of Resistance
+1 Thorn of Amethyst
+1 Winter Orb
+1 Static Orb
+1 Back to Basics
+1 Humility
+
+// Maybeboard
+1x Rest in Peace [Maybeboard{noDeck}{noPrice}]

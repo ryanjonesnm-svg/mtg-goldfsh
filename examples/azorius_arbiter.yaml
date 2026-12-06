@@ -1,0 +1,49 @@
+# Example config for examples/azorius_arbiter.txt
+horizon_turns: 12
+iterations: 10000
+seed: 1337
+
+game: multiplayer          # or two_player (then on_the_play: true/false)
+# bracket: 4               # your Commander bracket 1 to 5; sets the deck check's on-track bar (50, 65, 75, 85, 95%).
+                           # Leave it out if you are not sure: the check then uses the bracket it estimates.
+
+# Tier 3 scripts, relative to this file.
+scripts_dir: ../card_scripts
+
+# mulligan:
+#   keep_lands: [[3, 5], [2, 5], [2, 4]]   # land range to keep, per mulligan stage
+#   custom: my_keep.py:keep                 # or your own function
+
+# thresholds:
+#   screw: {turn: 4, max_lands: 2}
+#   flood: {turn: 8, min_land_fraction: 0.6}
+#   on_track_pct: 80         # deck check: set the on-track bar by hand; overrides the bracket
+
+# role_overrides:            # change cast priority without a script
+#   "Mycosynth Lattice": payoff
+
+milestones:
+  - id: commander
+    label: "Commander on battlefield"
+    type: cast
+    cards: ["Grand Arbiter Augustin IV"]
+    target_turn: 4           # deck check: the turn you want this by
+
+  - id: six_mana
+    label: "Six mana available"
+    type: mana_available
+    amount: 6
+    target_turn: 6
+
+  - id: lock
+    label: "Karn plus Lattice assembled"
+    type: all_on_battlefield
+    cards: ["Karn, the Great Creator", "Mycosynth Lattice"]
+    target_turn: 10
+    win: true                # this is how the deck wins: the bracket estimate measures how early it gets here
+
+  - id: three_creatures
+    label: "Three creatures in play"
+    type: count_type
+    card_type: creature
+    count: 3
