@@ -40,7 +40,16 @@ class Combat:
             return False
         if p.cid >= 0 and not self.prep.can_attack[p.cid]:
             return False
-        return not p.sick or (p.haste if p.cid < 0 else self.prep.haste[p.cid]) or self._haste_granted()
+        return not p.sick or (p.haste if p.cid < 0 else self.prep.haste[p.cid]) or self._haste_granted() or self._given_haste(p)
+
+    def _given_haste(self, p: Permanent) -> bool:
+        """Haste from an Equipment or Aura attached to it, or a bonus that covers it (Swiftfoot Boots)."""
+        kinds = p.kinds if p.cid < 0 else self.prep.kinds[p.cid]
+        return any("haste" in b.keywords and self._boost_applies(b, source, p, kinds) for b, source in self._active_boosts())
+
+    def _could_attack_with_haste(self, p: Permanent) -> bool:
+        """Kept out of combat only by summoning sickness."""
+        return self.is_creature(p) and not p.tapped and (p.cid < 0 or self.prep.can_attack[p.cid])
 
     def base_power(self, cid: int) -> int:
         rule = self.prep.power_rule[cid]
@@ -129,18 +138,41 @@ class Combat:
         equipment.attached_to = self._best_creature()
 
     def _equip_all(self) -> None:
-        """Attach each unattached Equipment, paying its equip cost from mana left over."""
+        """Attach each unattached Equipment, paying its equip cost from mana left over.
+        Equipment that gives haste goes to the strongest creature that only
+        summoning sickness keeps home, and moves there from one that no longer needs it."""
         for p in list(self.battlefield):
-            if p.cid < 0 or p.attached_to is not None:
+            if p.cid < 0:
                 continue
-            equip = next((b.equip for b in self.prep.boosts[p.cid] if b.scope == "equipped"), None)
-            if equip is None:
+            boosts = [b for b in self.prep.boosts[p.cid] if b.scope == "equipped"]
+            if not boosts:
+                continue
+            if any("haste" in b.keywords for b in boosts):
+                self._equip_for_haste(p, boosts[0].equip)
+                continue
+            if p.attached_to is not None:
                 continue
             target = self._best_creature()
             if target is None:
                 return
-            if self.pay(equip, keep_treasure=True):
+            if self.pay(boosts[0].equip, keep_treasure=True):
                 p.attached_to = target
+
+    def _equip_for_haste(self, equipment: Permanent, cost) -> None:
+        held = equipment.attached_to
+        if held is not None and held in self.battlefield and held.sick:
+            return  # already giving haste where it is needed
+        equipment.attached_to = None
+        waiting = [c for c in self._creatures() if c.sick and self._could_attack_with_haste(c) and not self.can_attack(c)]
+        if waiting:
+            boosts = self._active_boosts()
+            target = max(waiting, key=lambda c: (self.power_of(c, boosts), c.cid in self.prep.commanders, -c.cid))
+            if self.pay(cost, keep_treasure=True):
+                equipment.attached_to = target
+                return
+        equipment.attached_to = held if held in self.battlefield else None
+        if equipment.attached_to is None and (target := self._best_creature()) is not None and self.pay(cost, keep_treasure=True):
+            equipment.attached_to = target
 
     # --- the combat step ----------------------------------------------------------------
 

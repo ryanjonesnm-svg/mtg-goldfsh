@@ -19,6 +19,8 @@ class LandPlay:
             return self.lands_on_battlefield() >= lf.etb[1]
         if kind == "max_other_lands":
             return self.lands_on_battlefield() <= lf.etb[1]
+        if kind == "min_basic_lands":
+            return sum(1 for p in self.battlefield if p.is_land and p.face is not None and p.face.basic) >= lf.etb[1]
         if kind == "control_type":
             return any(p.is_land and p.face is not None and p.face.subtypes & lf.etb[1] for p in self.battlefield)
         if kind == "reveal_type":

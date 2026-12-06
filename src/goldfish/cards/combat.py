@@ -20,7 +20,7 @@ ATTACHED_RE = re.compile(rf"^(?P<what>equipped|enchanted) creature gets {PT_RE}(
 ATTACHED_KW_RE = re.compile(rf"^(?P<what>equipped|enchanted) creature has {KEYWORDS_RE}")
 NOT_SUBTYPES = {"white", "blue", "black", "red", "green", "colorless", "multicolored", "monocolored", "legendary", "artifact",
                 "nontoken", "token", "attacking", "blocking", "tapped", "untapped", "historic", "snow"}
-GRANTED = {"infect": "infect", "double strike": "double strike", "lifelink": "lifelink"}
+GRANTED = {"infect": "infect", "double strike": "double strike", "lifelink": "lifelink", "haste": "haste"}
 EQUIP_RE = re.compile(r"^equip(?: [a-z ]+)? (?P<cost>(?:\{[^}]+\})+)")
 ETB_COUNTERS_RE = re.compile(r"cardname enters (?:the battlefield )?with (?P<n>\w+) \+1/\+1 counters? on it")
 GRANT_HASTE_RE = re.compile(r"^(?:other )?creatures you control (?:have|gain) haste\b")

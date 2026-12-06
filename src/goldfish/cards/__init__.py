@@ -24,6 +24,7 @@ anything that was ignored or approximated, so nothing is approximated silently.
     triggers.py        triggered abilities ("whenever a creature you control attacks")
     activated.py       activated and loyalty abilities ("{1}, {T}: proliferate")
     combat.py          power, toughness, combat keywords, anthems and equipment
+    cost_reduction.py  cost reducers ("red spells you cast cost {1} less to cast")
     win_conditions.py  static wins (drawing from an empty library)
     scripts.py         Tier 3 card scripts"""
 

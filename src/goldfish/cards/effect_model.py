@@ -320,3 +320,41 @@ class Activated:
     @property
     def kinds(self) -> frozenset[str]:
         return frozenset(e.kind for e in self.effects)
+
+
+@dataclass(frozen=True)
+class CostReduction:
+    """While its permanent is on the battlefield, spells you cast that match
+    cost `amount` less generic mana. Every filter set must match: colours
+    (any of them), colourless, types (any of them), not_types (none of them),
+    subtypes (any of them), and chosen_type (a creature of the type chosen as
+    it enters: the deck's most common creature type)."""
+
+    amount: int
+    colours: int = 0
+    colourless: bool = False
+    types: frozenset[str] = frozenset()
+    not_types: frozenset[str] = frozenset()
+    subtypes: frozenset[str] = frozenset()
+    chosen_type: bool = False
+
+    def applies(self, types: frozenset[str], subtypes: frozenset[str], colours: int, chosen: str | None) -> bool:
+        if self.colours and not colours & self.colours:
+            return False
+        if self.colourless and colours:
+            return False
+        if self.types and not types & self.types:
+            return False
+        if self.not_types & types:
+            return False
+        if self.subtypes and not subtypes & self.subtypes:
+            return False
+        return not self.chosen_type or (chosen is not None and chosen in subtypes)
+
+    def describe(self) -> str:
+        which = [COLOUR_NAMES[ch] for ch in letters_of(self.colours)] + (["colorless"] if self.colourless else [])
+        which += ["non" + t for t in sorted(self.not_types)] + sorted(self.subtypes)
+        if self.types:
+            which.append(" and ".join(sorted(self.types)))
+        chosen = " of the creature type chosen as it enters (the deck's most common)" if self.chosen_type else ""
+        return f"your {' '.join(which) + ' ' if which else ''}spells{chosen} cost {{{self.amount}}} less"

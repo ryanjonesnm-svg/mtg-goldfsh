@@ -28,10 +28,18 @@ an X spell that kills) waits until it wins something (finishers.py)."""
         return srcs, refs
 
     def reduction(self, cid) -> int:
-        if not self.reductions:
-            return 0
+        """Generic mana a spell costs less: card scripts' reductions, and
+        reducers on the battlefield (Medallions, Herald's Horn)."""
         card = self.cards[cid]
-        return sum(int(fn(card)) for fn in self.reductions)
+        n = sum(int(fn(card)) for fn in self.reductions) if self.reductions else 0
+        if self.prep.any_reducer:
+            chosen = self.prep.chosen_type
+            for p in self.battlefield:
+                if p.cid >= 0:
+                    for r in self.prep.reducers[p.cid]:
+                        if r.applies(card.types, card.subtypes, card.colours, chosen):
+                            n += r.amount
+        return n
 
     def _castable_face(self, cid, srcs, floating):
         red = self.reduction(cid)
@@ -53,7 +61,7 @@ an X spell that kills) waits until it wins something (finishers.py)."""
         for i in sacrificed:
             self.leave_battlefield(refs[i])
         if cost is not None:
-            self.spent_this_turn += cost.min_total
+            self.spent_this_turn += cost.min_total - min(reduction, cost.generic)
         return True
 
     def cast(self, cid, face, from_cz) -> bool:

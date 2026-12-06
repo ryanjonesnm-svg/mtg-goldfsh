@@ -5,7 +5,8 @@ A cost is read when it is mana, {T}, {X}, sacrificing the card itself or
 returning it to your hand, paying life, or a loyalty change. Any other cost (discarding, removing counters,
 sacrificing other permanents) leaves the ability not modelled, and noted.
 An ability that sacrifices the card itself is kept only when it moves toward
-a win; the engine would never trade the card for less."""
+a win or fetches lands (Sakura-Tribe Elder, Wayfarer's Bauble); the engine
+would never trade the card for less."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import re
 
 from goldfish.cards.effect_model import KILL_KINDS, Activated
 from goldfish.cards.effect_text import read_effects
+from goldfish.cards.effects import SEARCH_RE, search_effect
 from goldfish.cards.text import EM_DASH, count_word
 from goldfish.mana.cost import parse_cost
 
@@ -21,6 +23,8 @@ ABILITY_WORD = re.compile(rf"^[a-z0-9' \-]+ {EM_DASH} (?=[{{+{MINUS}0-9])")  # a
 LOYALTY_RE = re.compile(rf"^(?P<sign>[+{MINUS}-]?)(?P<n>\d+|x)$")
 RESTRICTIONS = ("activate only as a sorcery", "activate only once each turn", "activate only during your turn",
                 "activate only once", "any player may activate this ability")
+# Effects worth sacrificing the card for.
+WORTH_THE_CARD = KILL_KINDS | {"land_search"}
 UNSUPPORTED_RESTRICTION = re.compile(r"activate only (?:if|during combat|before|during an opponent's turn|from your graveyard)")
 
 
@@ -72,16 +76,25 @@ def _read_one(cost_text: str, effect_text: str, line: str, planeswalker: bool, n
         return None, "ability with a restriction the engine does not check, not modelled"
     if re.search(r"\bbecomes? an? [^.]*creature", effect_text):
         return None, "becomes a creature: not modelled"
-    reading = read_effects(effect_text, resolving=False, x_ok=x, line=line)
-    effects = tuple(reading.effects)
-    if not effects:
-        return None, "ability not modelled"
-    if sacrifice and not {e.kind for e in effects} & KILL_KINDS:
-        return None, "sacrifices itself for something other than winning: never used"
-    notes.extend(reading.notes)
-    for s in reading.unread:
-        if not s.startswith(RESTRICTIONS):
-            notes.append(f"part of an ability not modelled: '{s[:60]}'")
+    found: list[str] = []
+    sm = SEARCH_RE.search(effect_text)
+    effect = search_effect(sm["what"], sm["after"], found) if sm else None
+    if effect is not None and effect.kind == "land_search":
+        effects = (effect,)
+        notes.extend(found)
+        if "share a land type" in sm["after"]:
+            notes.append("lands fetched together need not share a land type here")
+    else:
+        reading = read_effects(effect_text, resolving=False, x_ok=x, line=line)
+        effects = tuple(reading.effects)
+        if not effects:
+            return None, "ability not modelled"
+        if sacrifice and not {e.kind for e in effects} & WORTH_THE_CARD:
+            return None, "sacrifices itself for something other than winning: never used"
+        notes.extend(reading.notes)
+        for s in reading.unread:
+            if not s.startswith(RESTRICTIONS):
+                notes.append(f"part of an ability not modelled: '{s[:60]}'")
     once = "activate only once" in effect_text
     shown = re.sub(r"[{][^}]+[}]", lambda sym: sym[0].upper(), cost_text).replace("cardname", "it").replace(MINUS, "-")
     return Activated(effects, shown, cost=cost, tap=tap, sacrifice=sacrifice, bounce=bounce, life=life,

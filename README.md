@@ -635,14 +635,21 @@ ignored or simplified.
 - **Tier 2: role from card data.** Typed Scryfall fields plus narrow regexes give
   a role (land, mana rock, mana dork, land ramp, ramp, ritual, card draw, tutor,
   removal, threat, other) and a set of modelled effects: mana abilities, draw,
-  land search, tutors (milestone cards first), Treasure, extra land drops,
+  land search (including lists of basic types, as on Farseek), sacrificing a
+  card to fetch lands (Sakura-Tribe Elder, Wayfarer's Bauble, Myriad
+  Landscape), battle lands entering untapped with two basics, cost reducers
+  (a colour, card types, a creature type or the type chosen as it enters, as
+  on the Medallions, Foundry Inspector and Herald's Horn; the chosen type is
+  the deck's most common creature type), tutors (milestone cards first), Treasure, extra land drops,
   upkeep draw; damage and life loss to each opponent or one, life gain, creature
   tokens (with haste when they have it), on cast, on entering, at upkeep or at
   the end step; creature bodies (power from a `*` rule where it counts lands,
   creatures, artifacts, cards in hand or the graveyard), haste, double strike,
   infect, toxic, poisonous, lifelink, defender, +1/+1 counters on entering;
   anthems and lords (by creature type), Equipment and Auras that boost or grant
-  infect, lifelink or double strike, haste for your creatures.
+  infect, lifelink, double strike or haste (Swiftfoot Boots and Lightning
+  Greaves move to the strongest creature that only summoning sickness keeps
+  home), haste for your creatures.
   The ways to win: damage and life loss to each opponent or one, poison
   counters, proliferate (poison and counters on your permanents), milling,
   making opponents draw, "loses the game", "you win the game" with its
@@ -759,7 +766,11 @@ Each of these shows up as a note on the affected card.
 - Activated abilities whose cost is not mana, `{T}`, `{X}`, life, a loyalty
   change, or sacrificing the card itself or returning it to hand (discarding,
   removing counters, sacrificing other permanents) are not modelled. A land or
-  artifact that "becomes a creature" never attacks.
+  artifact that "becomes a creature" never attacks. A card is sacrificed to its
+  own ability only to win or to fetch lands, never to draw (Mind Stone).
+- Cost reducers that grow ("for each"), count only the first spell each turn,
+  or take off coloured mana are not modelled, and nor are taxes ("cost {1}
+  more").
 - "You may pay ... If you do" and other optional costs, effects a player may
   avoid ("unless that player sacrifices a permanent"), modal entering effects
   (all read modes are applied), "the life lost this way", coin flips, dice,

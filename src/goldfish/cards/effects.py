@@ -11,7 +11,9 @@ from goldfish.cards.text import basic_types_in, count_word, line_context
 
 TUTOR_TYPES = ("artifact", "creature", "enchantment", "instant", "sorcery", "planeswalker", "equipment", "aura", "legendary")
 
-SEARCH_RE = re.compile(r"search your library for (?P<what>[^.,]*?) cards?(?P<after>[^\n]*)")
+# "what" may hold a list of basic land types ("a plains, island, swamp, or mountain card"); other commas end it.
+BASIC_LIST_COMMA = r", (?=(?:or )?(?:plains|island|swamp|mountain|forest)\b)"
+SEARCH_RE = re.compile(rf"search your library for (?P<what>(?:[^.,]|{BASIC_LIST_COMMA})*?) cards?(?P<after>[^\n]*)")
 DRAW_RE = re.compile(r"\b(?:you |target player )?draws? (a|an|one|two|three|four|five|six|seven|x) cards?\b")
 DISCARD_RE = re.compile(r"then discard (a|an|one|two|three) cards?")
 TO_TOP_RE = re.compile(r"put (a|one|two|three) cards? from your hand on top of your library")
@@ -28,7 +30,7 @@ REMOVAL_RES = (
 )
 
 
-def _search_effect(what: str, after: str, notes: list[str]):
+def search_effect(what: str, after: str, notes: list[str]):
     """A 'search your library for ...' clause as an Effect (land search or tutor)."""
     cm = re.match(r"(up to )?(a|an|one|two|three|x)\b\s*(.*)$", what.strip())
     n = 1
@@ -106,8 +108,10 @@ def classify_spell_text(lines: list[str], is_spell: bool, identity: int, notes: 
 
         for sm in SEARCH_RE.finditer(line):
             if resolves:
-                effects.append(_search_effect(sm["what"], sm["after"], notes))
+                effects.append(search_effect(sm["what"], sm["after"], notes))
                 used.add(i)
+            elif ctx == "activated":
+                pass  # read with the card's activated abilities (goldfish.cards.activated)
             else:
                 notes.append(f"search not modelled ({ctx}): '{line[:70]}'")
                 used.add(i)

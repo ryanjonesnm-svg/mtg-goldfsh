@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from goldfish.cards.effect_model import Activated, Condition, Effect, LandFilter, Trigger
+from goldfish.cards.effect_model import Activated, Condition, CostReduction, Effect, LandFilter, Trigger
 from goldfish.cards.roles import OTHER, UNMATCHED
 from goldfish.mana.cost import Cost
 from goldfish.mana.sources import ManaProfile, describe_profile
@@ -150,6 +150,7 @@ class CardModel:
     body: Body | None = None  # creatures: power, toughness and combat keywords
     boosts: tuple[Boost, ...] = ()  # anthems, equipment and auras
     grants_haste: bool = False  # "creatures you control have haste"
+    cost_reductions: tuple[CostReduction, ...] = ()  # "red spells you cast cost {1} less to cast", while it is out
     triggers: tuple[Trigger, ...] = ()  # triggered abilities other than its own entering (those are in effects)
     activated: tuple[Activated, ...] = ()  # activated abilities other than mana abilities and equip
     loyalty: int = 0  # a planeswalker's starting loyalty
@@ -179,6 +180,8 @@ def _describe_condition(etb: tuple) -> str:
         return f"you control {etb[1]} or more other lands"
     if kind == "max_other_lands":
         return f"you control {etb[1]} or fewer other lands"
+    if kind == "min_basic_lands":
+        return f"you control {etb[1]} or more basic lands"
     if kind == "control_type":
         return "you control a " + " or ".join(sorted(t.title() for t in etb[1]))
     if kind == "reveal_type":

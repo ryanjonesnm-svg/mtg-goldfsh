@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from goldfish.cards.activated import read_activated
 from goldfish.cards.mana_abilities import fallback_profile, parse_mana_lines
 from goldfish.cards.model import LandFace, LandFilter
 from goldfish.cards.text import (
@@ -14,6 +15,11 @@ from goldfish.cards.text import (
     split_type_line,
 )
 from goldfish.mana.sources import ManaOption, describe_profile, make_profile
+
+# A fetch land's "sacrifice: search ... put it onto the battlefield" (Evolving Wilds, Polluted Delta).
+FETCH_RE = re.compile(
+    r"sacrifice cardname: search your library for (?P<what>[^.]*?) cards?, put (?:it|them) onto the battlefield(?P<t> tapped)?"
+)
 
 
 def parse_land_face(face: dict, rec: dict, identity: int) -> LandFace:
@@ -46,6 +52,8 @@ def parse_land_face(face: dict, rec: dict, identity: int) -> LandFace:
                     etb = ("min_other_lands", 2)
                 elif re.search(r"you control two or fewer other lands", cond):
                     etb = ("max_other_lands", 2)
+                elif re.search(r"you control two or more basic lands", cond):
+                    etb = ("min_basic_lands", 2)
                 elif re.search(r"you have two or more opponents", cond):
                     etb = ("opponents", 2)
                 elif re.search(r"you control a legendary creature", cond):
@@ -57,11 +65,7 @@ def parse_land_face(face: dict, rec: dict, identity: int) -> LandFace:
                     notes.append(f"enters-tapped condition not understood, always tapped: '{cond.strip()[:60]}'")
             else:
                 etb = ("tapped",)
-        fm = re.search(
-            r"sacrifice cardname: search your library for (?P<what>[^.]*?) cards?, put (?:it|them) onto the battlefield(?P<t> tapped)?",
-            line,
-        )
-        if fm:
+        if fm := FETCH_RE.search(line):
             used.add(i)
             what = fm["what"]
             types = basic_types_in(what)
@@ -81,6 +85,9 @@ def parse_land_face(face: dict, rec: dict, identity: int) -> LandFace:
         if mana is None and fetch is None:
             notes.append("land with no modelled mana ability")
 
+    # Abilities such as Myriad Landscape's fetch are read, and noted, with the
+    # card's other abilities (goldfish.cards.build._read_land_abilities).
+    used |= read_activated(lines, used, False, [], quiet=True)[1]
     ignored = [ln for i, ln in enumerate(lines) if i not in used and not is_keyword_line(ln)]
     for ln in ignored:
         notes.append(f"ignored: '{ln[:70]}'")

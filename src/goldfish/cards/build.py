@@ -12,10 +12,11 @@ import re
 
 from goldfish.cards.activated import read_activated
 from goldfish.cards.combat import read_combat
+from goldfish.cards.cost_reduction import read_cost_reductions
 from goldfish.cards.effect_model import KILL_KINDS
 from goldfish.cards.effects import classify_spell_text
 from goldfish.cards.kill_effects import read_kill_effects
-from goldfish.cards.lands import parse_land_face
+from goldfish.cards.lands import FETCH_RE, parse_land_face
 from goldfish.cards.mana_abilities import fallback_profile, parse_mana_lines
 from goldfish.cards.model import CardModel, Effect, SpellFace
 from goldfish.cards.roles import (
@@ -118,7 +119,8 @@ def _read_land_abilities(model: CardModel, rec: dict, front: dict, notes: list[s
     only abilities that matter for winning are noted when not read."""
     lines = normalise_text(front.get("oracle_text", rec.get("oracle_text", "")), front.get("name", rec["name"]), model.legendary)
     model.triggers = tuple(read_triggers(lines, notes)[0])
-    model.activated = tuple(read_activated(lines, set(), False, notes, quiet=True)[0])
+    fetch_lines = {i for i, ln in enumerate(lines) if FETCH_RE.search(ln)}  # lands.py's, not abilities
+    model.activated = tuple(read_activated(lines, fetch_lines, False, notes, quiet=True)[0])
 
 
 def _finish_land(model: CardModel, notes: list[str]) -> CardModel:
@@ -201,6 +203,7 @@ def _read_castable(model: CardModel, rec: dict, front: dict, identity: int, note
     behaviour.extend(b.describe() for b in model.boosts)
     if model.grants_haste:
         behaviour.append("gives your creatures haste")
+    behaviour.extend(r.describe() for r in model.cost_reductions)
     behaviour.extend(t.describe() for t in model.triggers)
     behaviour.extend(("loyalty " if a.loyalty is not None else "") + a.describe() for a in model.activated)
     if model.draw_win:
@@ -233,6 +236,9 @@ def _read_permanent(model: CardModel, rec: dict, front: dict, lines: list[str], 
             notes.append(f"starting loyalty '{front.get('loyalty', rec.get('loyalty'))}' not read: counted as 0")
     model.draw_win, wused = read_draw_win(lines)
     used |= wused
+    reductions, rused = read_cost_reductions(lines, notes)
+    model.cost_reductions = tuple(reductions)
+    used |= rused
 
 
 def _is_finisher(model: CardModel) -> bool:

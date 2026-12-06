@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from goldfish.cards import roles
-from goldfish.cards.effect_model import BUILD_KINDS, KILL_KINDS
+from goldfish.cards.effect_model import BUILD_KINDS, KILL_KINDS, CostReduction
 from goldfish.cards.model import Activated, Boost, CardModel, Trigger
 from goldfish.config.milestones import BATTLEFIELD_TYPES
 from goldfish.config.settings import Settings
@@ -18,7 +18,7 @@ from goldfish.engine.constants import MISSING_CID, PRIO_DRAW, PRIO_FREE_RAMP, PR
 from goldfish.mana.colours import WUBRG
 
 # Abilities worth mana after combat: they win, build toward winning, or draw.
-USEFUL_KINDS = KILL_KINDS | BUILD_KINDS | {"draw", "treasure"}
+USEFUL_KINDS = KILL_KINDS | BUILD_KINDS | {"draw", "treasure", "land_search"}
 
 
 @dataclass
@@ -63,6 +63,23 @@ class Prepared:
     x_finisher: list[bool]  # a finisher whose X is the kill: cast with the most X
     devotion: list[dict[int, int]]  # colour bit -> mana symbols of that colour in its cost
     storm: list[bool]  # copied once for each spell cast before it this turn
+    reducers: list[tuple[CostReduction, ...]]  # cost reductions a card gives while on the battlefield
+    any_reducer: bool
+    chosen_type: str | None  # "choose a creature type" as a card enters: the deck's most common creature type
+
+
+def chosen_creature_type(deck: Deck) -> str | None:
+    """The creature type a player names for "choose a creature type" (Herald's
+    Horn, Roaming Throne): the one most of the deck's creatures share,
+    commanders included."""
+    counts: dict[str, int] = {}
+    for name, qty in deck.counts.items():
+        cid = deck.cid(name)
+        c = deck.cards[cid] if cid is not None else None
+        if c is not None and c.creature:
+            for t in c.subtypes:
+                counts[t] = counts.get(t, 0) + qty
+    return max(counts, key=lambda t: (counts[t], t)) if counts else None
 
 
 def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, missing_ok: bool = False) -> Prepared:
@@ -108,6 +125,9 @@ def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, miss
         x_finisher=[c.finisher and not any(e.kind == "pump" for e in c.effects) for c in cards],
         devotion=[_devotion(c) for c in cards],
         storm=[not c.permanent and "storm" in c.keywords and bool(c.effects) for c in cards],
+        reducers=[c.cost_reductions for c in cards],
+        any_reducer=any(c.cost_reductions for c in cards),
+        chosen_type=chosen_creature_type(deck),
     )
 
 

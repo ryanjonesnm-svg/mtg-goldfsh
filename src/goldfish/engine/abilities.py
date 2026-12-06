@@ -9,9 +9,10 @@ used.
 Abilities paid with mana use what is left after casting. Pumps until end of
 turn go before combat, on a creature that is about to attack. Everything else
 goes after combat, most useful first: effects that win (damage, poison,
-milling, losing the game), then ones that build (tokens, counters, life),
-then draws and Treasure. An ability with X uses all the mana it can. Only an
-ability that moves toward a win spends Treasure, or sacrifices the card."""
+milling, losing the game), then ones that build (tokens, counters, life,
+fetching lands), then draws and Treasure. An ability with X uses all the mana
+it can. Only an ability that moves toward a win spends Treasure; one that wins
+or fetches lands may sacrifice the card."""
 
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ def _rank(a: Activated) -> int:
     kinds = a.kinds
     if kinds & KILL_KINDS:
         return 0
-    if kinds & BUILD_KINDS:
+    if kinds & BUILD_KINDS or "land_search" in kinds:
         return 1
     return 2
 
