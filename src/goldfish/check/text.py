@@ -89,7 +89,10 @@ def render_check_text(report: dict) -> str:
                     else f"under {ck['on_track_pct']:g}% of games within the horizon")
         if m["target_turn"]:
             tag = "on track " if m["on_track"] else "OFF TRACK"
-            out.append(f"  {tag}  {m['label']}: by T{m['target_turn']} in {m['by_target_pct']:.1f}% of games ({m['gap_pp']:+.1f} vs the bar); {bar_text}")
+            start = (f" (target {m['target_text']}; by T{m['target_from']}: {m['by_from_pct']:.1f}%)"
+                     if m.get("target_from") else "")
+            out.append(f"  {tag}  {m['label']}: by T{m['target_turn']} in {m['by_target_pct']:.1f}% of games{start} "
+                       f"({m['gap_pp']:+.1f} vs the bar); {bar_text}")
         else:
             out.append(f"  no target  {m['label']}: {bar_text}")
     out.append("")

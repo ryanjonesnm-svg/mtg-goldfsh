@@ -8,6 +8,7 @@ import yaml
 
 from goldfish.config.milestones import milestone_from_dict
 from goldfish.config.settings import Settings, parse_bracket
+from goldfish.config.whole_range import parse_whole_range
 
 KNOWN_KEYS = {
     "horizon_turns",
@@ -18,6 +19,7 @@ KNOWN_KEYS = {
     "on_the_play",
     "mulligan",
     "thresholds",
+    "land_count",
     "milestones",
     "role_overrides",
     "scripts_dir",
@@ -53,6 +55,7 @@ def load_config(path: str | Path | None) -> Settings:
         s.flood_fraction = float(th["flood"].get("min_land_fraction", s.flood_fraction))
     if th.get("on_track_pct") is not None:
         s.on_track_override = float(th["on_track_pct"])
+    s.land_range = parse_whole_range(data.get("land_count"), "land_count", "36-38")
     s.milestones = [milestone_from_dict(m) for m in data.get("milestones", []) or []]
     s.role_overrides = {str(k): str(v) for k, v in (data.get("role_overrides") or {}).items()}
     if data.get("scripts_dir"):

@@ -22,7 +22,8 @@ class MilestoneIn(BaseModel):
     amount: int = 0
     card_type: str = ""
     count: int = 0
-    target_turn: int | None = None
+    target_turn: int | None = Field(None, ge=1, le=40)  # with a range, its last turn
+    target_from: int | None = Field(None, ge=1, le=40)  # with a range ("4-6"), its first turn
     win: bool = False  # this is how the deck wins: feeds the bracket speed estimate
 
 
@@ -36,6 +37,7 @@ class SettingsIn(BaseModel):
     on_track_pct: float | None = Field(None, ge=1, le=100)  # a bar set by hand; wins over the bracket
     milestones: list[MilestoneIn] = Field(default_factory=list, max_length=12)
     keep_lands: list[tuple[int, int]] | None = None
+    land_range: tuple[int, int] | None = None  # the land count the player wants (low, high); land advice stays inside it
 
 
 class ImportIn(BaseModel):

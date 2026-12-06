@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { DeckIn, DeckSummary, Milestone, MilestoneType, SettingsIn } from "./types";
 import { ErrorNote, ROLE_LABEL } from "./ui";
+import { formatWholeRange, parseWholeRange } from "./wholeRange";
 
 interface Props {
   deck: DeckSummary;
@@ -24,8 +25,29 @@ const TYPE_LABEL: Record<Exclude<MilestoneType, "combo">, string> = {
   mana_available: "Have this much mana",
   all_on_battlefield: "Have all of these on the battlefield",
   any_on_battlefield: "Have any of these on the battlefield",
+  some_on_battlefield: "Have at least some of these on the battlefield",
   count_type: "Have this many permanents of a type",
 };
+
+const CARD_TYPES: MilestoneType[] = ["cast", "all_on_battlefield", "any_on_battlefield", "some_on_battlefield"];
+const BATTLEFIELD_TYPES: MilestoneType[] = ["all_on_battlefield", "any_on_battlefield", "some_on_battlefield"];
+
+/** Why a milestone marked as how the deck wins is reached by the commander alone, or null.
+ * The server says the same after the run (goldfish.brackets.speed.commander_alone_notes). */
+function commanderAlone(m: Milestone, commanders: string[]): string | null {
+  if (!m.win || m.auto) return null;
+  const cards = m.cards ?? [];
+  const cmd = cards.filter((c) => commanders.includes(c)).length;
+  const hit = m.type === "cast" || m.type === "any_on_battlefield" ? cmd > 0
+    : m.type === "some_on_battlefield" ? cmd >= (m.count ?? 1)
+    : m.type === "all_on_battlefield" ? cards.length > 0 && cmd === cards.length
+    : false;
+  if (!hit) return null;
+  return `Your commander alone ${m.type === "cast" ? "being cast" : "on the battlefield"} reaches this, so every game where it comes down `
+    + "would count as a win in the bracket speed. If the deck wins another way (combat, say), make this a step in the strategy.";
+}
+
+const isWhole = (n: number | undefined) => n !== undefined && Number.isInteger(n);
 
 function slug(label: string, taken: Set<string>): string {
   const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "milestone";
@@ -63,13 +85,16 @@ function CardPicker({ names, value, onChange }: { names: string[]; value: string
   );
 }
 
-function MilestoneEditor({ m, deck, horizon, onChange, onRemove }: {
-  m: Milestone; deck: DeckSummary; horizon: number; onChange: (m: Milestone) => void; onRemove: () => void;
+function MilestoneEditor({ m, deck, target, onTarget, onChange, onRemove }: {
+  m: Milestone; deck: DeckSummary; target: string; onTarget: (text: string) => void; onChange: (m: Milestone) => void; onRemove: () => void;
 }) {
   const names = useMemo(() => {
-    const permanentsOnly = m.type === "all_on_battlefield" || m.type === "any_on_battlefield";
+    const permanentsOnly = BATTLEFIELD_TYPES.includes(m.type);
     return deck.cards.filter((c) => (permanentsOnly ? c.permanent : c.role !== "land")).map((c) => c.name).sort();
   }, [deck, m.type]);
+  const setType = (type: MilestoneType) =>
+    onChange({ ...m, type, count: type === m.type ? m.count : type === "some_on_battlefield" ? 2 : type === "count_type" ? 3 : m.count });
+  const alone = commanderAlone(m, deck.commanders);
   return (
     <div className="ms-edit">
       <div className="row" style={{ alignItems: "flex-end" }}>
@@ -79,36 +104,47 @@ function MilestoneEditor({ m, deck, horizon, onChange, onRemove }: {
         </label>
         <label>
           What counts
-          <select value={m.type} onChange={(e) => onChange({ ...m, type: e.target.value as MilestoneType })}>
+          <select value={m.type} onChange={(e) => setType(e.target.value as MilestoneType)}>
             {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <label>
           Want it by turn
-          <input type="number" min={1} max={horizon} value={m.target_turn ?? ""} placeholder="none"
-            onChange={(e) => onChange({ ...m, target_turn: e.target.value === "" ? null : Math.max(1, Math.min(horizon, Number(e.target.value))) })} />
+          <input type="text" inputMode="numeric" value={target} placeholder="e.g. 5 or 4-6" size={9}
+            aria-invalid={parseWholeRange(target) === "bad"} onChange={(e) => onTarget(e.target.value)} />
+        </label>
+        <label>
+          This milestone is
+          <select value={m.win ? "win" : "step"} onChange={(e) => onChange({ ...m, win: e.target.value === "win" })}>
+            <option value="step">A step in the strategy</option>
+            <option value="win">How the deck wins</option>
+          </select>
         </label>
         <button className="btn small" onClick={onRemove} aria-label={`remove milestone ${m.label}`}>Remove</button>
       </div>
-      <label className="check-row">
-        <input type="checkbox" checked={!!m.win} onChange={(e) => onChange({ ...m, win: e.target.checked })} />
-        This is how the deck wins (the bracket estimate measures how early the deck gets here)
-      </label>
+      {alone && <p className="muted" style={{ margin: "0.4rem 0 0" }}><strong>Check this:</strong> {alone}</p>}
       <div style={{ marginTop: "0.5rem" }}>
-        {(m.type === "cast" || m.type === "all_on_battlefield" || m.type === "any_on_battlefield") && (
+        {CARD_TYPES.includes(m.type) && (
           <CardPicker names={names} value={m.cards ?? []} onChange={(cards) => onChange({ ...m, cards })} />
+        )}
+        {m.type === "some_on_battlefield" && (
+          <label style={{ marginTop: "0.5rem" }}>
+            At least how many of them
+            <input type="number" min={1} max={Math.max(1, (m.cards ?? []).length)} step={1} value={m.count ?? 2}
+              onChange={(e) => onChange({ ...m, count: Number(e.target.value) })} />
+          </label>
         )}
         {m.type === "mana_available" && (
           <label>
             Mana available at the start of your main phase
-            <input type="number" min={1} max={40} value={m.amount ?? 4} onChange={(e) => onChange({ ...m, amount: Number(e.target.value) })} />
+            <input type="number" min={1} max={40} step={1} value={m.amount ?? 4} onChange={(e) => onChange({ ...m, amount: Number(e.target.value) })} />
           </label>
         )}
         {m.type === "count_type" && (
           <div className="row">
             <label>
               How many
-              <input type="number" min={1} max={30} value={m.count ?? 3} onChange={(e) => onChange({ ...m, count: Number(e.target.value) })} />
+              <input type="number" min={1} max={30} step={1} value={m.count ?? 3} onChange={(e) => onChange({ ...m, count: Number(e.target.value) })} />
             </label>
             <label>
               Of type
@@ -143,11 +179,42 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
     const label = tpl.label ?? "New milestone";
     set({ milestones: [...settings.milestones, { type: "cast", cards: [], target_turn: null, ...tpl, label, id: slug(label, taken) } as Milestone] });
   };
+  // Targets and the land count are typed as text ("5" or "4-6"); a draft that
+  // does not read as whole numbers stays on screen and blocks the run.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const targetOf = (m: Milestone) => drafts[m.id] ?? formatWholeRange(m.target_from, m.target_turn);
+  const setTarget = (i: number, m: Milestone, text: string) => {
+    setDrafts((d) => ({ ...d, [m.id]: text }));
+    const r = parseWholeRange(text);
+    if (r !== "bad") setMs(i, { ...m, target_from: r && r[0] !== r[1] ? r[0] : null, target_turn: r ? r[1] : null });
+  };
+  const removeMs = (i: number) => {
+    const id = settings.milestones[i].id;
+    setDrafts(({ [id]: _gone, ...rest }) => rest);
+    set({ milestones: settings.milestones.filter((_, k) => k !== i) });
+  };
+  const [landDraft, setLandDraft] = useState<string | null>(null);
+  const landText = landDraft ?? (settings.land_range ? formatWholeRange(...settings.land_range) : "");
+  const setLands = (text: string) => {
+    setLandDraft(text);
+    const r = parseWholeRange(text);
+    if (r !== "bad") set({ land_range: r });
+  };
   const problems: string[] = [];
   settings.milestones.forEach((m) => {
-    if (["cast", "all_on_battlefield", "any_on_battlefield"].includes(m.type) && !(m.cards ?? []).length) problems.push(`"${m.label}" needs at least one card`);
-    if (m.target_turn !== null && m.target_turn > settings.horizon) problems.push(`"${m.label}" has a target past the ${settings.horizon} turn horizon`);
+    const cards = m.cards ?? [];
+    if (CARD_TYPES.includes(m.type) && !cards.length) problems.push(`"${m.label}" needs at least one card`);
+    if (parseWholeRange(targetOf(m)) === "bad") problems.push(`"${m.label}": a target turn is a whole number or a range such as 4-6`);
+    else if (m.target_turn !== null && ((m.target_from ?? m.target_turn) < 1 || m.target_turn > settings.horizon))
+      problems.push(`"${m.label}" has a target outside turns 1 to ${settings.horizon}`);
+    if (m.type === "some_on_battlefield" && cards.length && !(isWhole(m.count) && m.count! >= 1 && m.count! <= cards.length))
+      problems.push(`"${m.label}" needs a whole number from 1 to ${cards.length} for how many of its cards`);
+    if (m.type === "count_type" && !(isWhole(m.count) && m.count! >= 1)) problems.push(`"${m.label}" needs a whole number of permanents`);
+    if (m.type === "mana_available" && !(isWhole(m.amount) && m.amount! >= 1)) problems.push(`"${m.label}" needs a whole amount of mana`);
   });
+  const lands = parseWholeRange(landText);
+  if (lands === "bad" || (lands && !(lands[0] >= 1 && lands[1] <= 99)))
+    problems.push("the land count you want is a whole number or a range such as 36-38, from 1 to 99");
   if (bar !== null && !(bar >= 1 && bar <= 100)) problems.push("the on-track bar must be between 1 and 100% of games");
   const targeted = settings.milestones.filter((m) => m.target_turn !== null).length;
   const nonland = deck.cards.filter((c) => c.overridable).sort((a, b) => a.name.localeCompare(b.name));
@@ -159,11 +226,16 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
         <p className="muted">
           Say what the deck is trying to do and by which turn. The check measures how often the deck gets there in time,
           and on track means it does so in {barText}. Higher brackets expect more reliable decks.
-          Tick the milestone that is how the deck wins, so the check can see how fast it is for its bracket.
+          A target is one turn (5) or a range of turns (4-6); a range is judged at its last turn, and the report also shows its first.
+        </p>
+        <p className="muted">
+          Each milestone is a step in the strategy or how the deck wins. The bracket estimate's speed counts only the ones marked as
+          how the deck wins, plus the kill clock (every opponent out to combat and other damage), so a deck that wins in combat can
+          leave every milestone as a step.
         </p>
         {settings.milestones.map((m, i) => (
-          <MilestoneEditor key={m.id} m={m} deck={deck} horizon={settings.horizon} onChange={(x) => setMs(i, x)}
-            onRemove={() => set({ milestones: settings.milestones.filter((_, k) => k !== i) })} />
+          <MilestoneEditor key={m.id} m={m} deck={deck} target={targetOf(m)} onTarget={(t) => setTarget(i, m, t)}
+            onChange={(x) => setMs(i, x)} onRemove={() => removeMs(i)} />
         ))}
         <div className="row">
           <span className="muted">Add:</span>
@@ -172,7 +244,8 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
           )}
           <button className="btn small" onClick={() => addMs({ label: "Mana available", type: "mana_available", amount: 5 })}>Mana target</button>
           <button className="btn small" onClick={() => addMs({ label: "Key card cast", type: "cast", cards: [] })}>Key card cast</button>
-          <button className="btn small" onClick={() => addMs({ label: "Combo assembled", type: "all_on_battlefield", cards: [], win: true })}>Combo assembled</button>
+          <button className="btn small" onClick={() => addMs({ label: "Key pieces out", type: "some_on_battlefield", cards: [], count: 2 })}>Key pieces out</button>
+          <button className="btn small" onClick={() => addMs({ label: "Combo assembled", type: "all_on_battlefield", cards: [] })}>Combo assembled</button>
           <button className="btn small" onClick={() => addMs({ label: "Board presence", type: "count_type", card_type: "creature", count: 3 })}>Board presence</button>
         </div>
         {targeted === 0 && <p className="muted" style={{ marginTop: "0.6rem" }}>Give at least one milestone a target turn, or the check can only describe the deck, not judge it.</p>}
@@ -222,6 +295,11 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
             </label>
           )}
           <label>
+            Lands you want to run
+            <input type="text" inputMode="numeric" value={landText} placeholder="any, e.g. 36-38" size={10}
+              aria-invalid={lands === "bad"} onChange={(e) => setLands(e.target.value)} />
+          </label>
+          <label>
             Seed (blank for random)
             <input type="number" min={0} value={settings.seed ?? ""} onChange={(e) => set({ seed: e.target.value === "" ? null : Number(e.target.value) })} />
           </label>
@@ -233,7 +311,8 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
           </p>
         )}
         <p className="muted" style={{ marginTop: "0.6rem" }}>
-          The seed is always recorded in the report; enter it again to repeat a run exactly.
+          With a land count set (37, or a range such as 36-38), the check suggests no land count outside it unless a milestone is off
+          track. The seed is always recorded in the report; enter it again to repeat a run exactly.
         </p>
       </section>
 

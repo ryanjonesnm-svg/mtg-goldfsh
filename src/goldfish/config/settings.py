@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from goldfish.config.milestones import MILESTONE_TYPES, Milestone
+from goldfish.config.milestones import CARD_TYPES_NEEDED, MILESTONE_TYPES, Milestone
+from goldfish.config.whole_range import format_whole_range
 
 MULTIPLAYER_KEEP = [(3, 5), (2, 5), (2, 4)]
 TWO_PLAYER_KEEP = [(2, 5), (2, 4)]
@@ -48,6 +49,9 @@ class Settings:
     bracket: int | None = None  # the player's Commander bracket 1 to 5; None means not sure
     on_track_override: float | None = None  # a bar set by hand; wins over the bracket
     bracket_estimate: int | None = None  # set by the deck check; used for the bar when the player was not sure
+    # The land count the player wants to stay within, (low, high) with low equal to high for one count. The deck
+    # check then never suggests a land count outside it unless a milestone is off track; None means no preference.
+    land_range: tuple[int, int] | None = None
     milestones: list[Milestone] = field(default_factory=list)
     milestones_are_default: bool = False
     role_overrides: dict[str, str] = field(default_factory=dict)
@@ -98,6 +102,11 @@ class Settings:
             return f"estimated bracket {self.bracket_estimate}, as you were not sure"
         return f"no bracket given, so the default {DEFAULT_ON_TRACK_PCT:g}%"
 
+    @property
+    def land_range_text(self) -> str:
+        """The land range as the player typed it, "36-38" or "37"; "" with none."""
+        return format_whole_range(*self.land_range) if self.land_range else ""
+
     def validate(self) -> None:
         if self.game not in ("multiplayer", "two_player"):
             raise ValueError(f"game must be multiplayer or two_player, not {self.game!r}")
@@ -111,16 +120,22 @@ class Settings:
             raise ValueError(f"bracket must be a whole number from 1 to 5, not {self.bracket!r}")
         if not 1 <= self.on_track_pct <= 100:
             raise ValueError("the on-track bar must be between 1 and 100 percent of games")
+        if self.land_range is not None and not 1 <= self.land_range[0] <= self.land_range[1] <= 99:
+            raise ValueError(f"the land count you want must be from 1 to 99 lands, not {self.land_range_text}")
         ids = [m.id for m in self.milestones]
         if len(ids) != len(set(ids)):
             raise ValueError(f"duplicate milestone ids: {ids}")
         for m in self.milestones:
             if m.target_turn is not None and not 1 <= m.target_turn <= self.horizon:
                 raise ValueError(f"milestone {m.id}: target turn {m.target_turn} is outside the {self.horizon} turn horizon")
+            if m.target_from is not None and (m.target_turn is None or not 1 <= m.target_from < m.target_turn):
+                raise ValueError(f"milestone {m.id}: a target range must start at turn 1 or later and before its last turn")
             if m.type not in MILESTONE_TYPES:
                 raise ValueError(f"milestone {m.id}: unknown type {m.type!r}; expected one of {MILESTONE_TYPES}")
-            if m.type in ("cast", "all_on_battlefield", "any_on_battlefield") and not m.cards:
+            if m.type in CARD_TYPES_NEEDED and not m.cards:
                 raise ValueError(f"milestone {m.id}: type {m.type} needs a 'cards' list")
+            if m.type == "some_on_battlefield" and not 1 <= m.count <= len(m.cards):
+                raise ValueError(f"milestone {m.id}: some_on_battlefield needs a 'count' from 1 to the number of cards listed")
             if m.type == "mana_available" and m.amount < 1:
                 raise ValueError(f"milestone {m.id}: mana_available needs 'amount' of at least 1")
             if m.type == "count_type" and (not m.card_type or m.count < 1):

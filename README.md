@@ -133,11 +133,14 @@ Common options: `--config FILE`, `--commander NAME` (repeat for partners),
 `--offline`. Simulation options: `-n/--iterations`, `--seed`, `--horizon`,
 `--game multiplayer|two_player`, `--on-the-draw`, `--workers`.
 
-`check` adds `--target MILESTONE=TURN` (repeatable, for example
-`--target commander=4`), `--bracket 1-5` (your bracket, which sets the on-track
+`check` adds `--target MILESTONE=TURN` or `MILESTONE=FROM-TO` (repeatable, for
+example `--target commander=4` or `--target commander=4-6`; whole numbers only),
+`--bracket 1-5` (your bracket, which sets the on-track
 bar; leave it out if you are not sure, see [The deck check](#the-deck-check)),
-`--on-track PCT` (sets the bar by hand and overrides the bracket) and
-`--no-experiments`. `--offline` also stops the check from downloading combo
+`--on-track PCT` (sets the bar by hand and overrides the bracket),
+`--lands N` or `--lands LOW-HIGH` (the land count you want, for example
+`--lands 36-38`: the check then suggests no land count outside it unless a
+milestone is off track) and `--no-experiments`. `--offline` also stops the check from downloading combo
 data: with none cached, it says that combos were not checked.
 `serve` takes `--port` (default 8765), `--host` (default 127.0.0.1, this computer
 only), `--no-browser`, `--offline`, `--scripts DIR` and `--workers`.
@@ -210,6 +213,7 @@ seed: 1337
 game: multiplayer            # or two_player; then on_the_play: true/false
 bracket: 3                   # your Commander bracket 1 to 5; leave it out if not sure
 scripts_dir: ../card_scripts # Tier 3 scripts, relative to this file
+land_count: 36-38            # deck check: the lands you want to run (or one number, 37)
 
 mulligan:
   keep_lands: [[3, 5], [2, 5], [2, 4]]   # land range to keep, per mulligan stage
@@ -228,7 +232,7 @@ milestones:
     label: "Commander on battlefield"
     type: cast
     cards: ["Grand Arbiter Augustin IV"]
-    target_turn: 4           # deck check: the turn you want this by
+    target_turn: 4-6         # deck check: the turn you want this by, or a range of turns
   - id: six_mana
     label: "Six mana available"
     type: mana_available
@@ -240,6 +244,12 @@ milestones:
     cards: ["Karn, the Great Creator", "Mycosynth Lattice"]
     target_turn: 10
     win: true                # how the deck wins: feeds the bracket speed estimate
+  - id: pieces
+    label: "Two of the key pieces out"
+    type: some_on_battlefield
+    cards: ["Karn, the Great Creator", "Mycosynth Lattice", "Urza, Lord High Artificer"]
+    count: 2                 # at least this many of the cards
+    target_turn: 7
   - id: creatures
     label: "Three creatures"
     type: count_type
@@ -248,15 +258,25 @@ milestones:
 ```
 
 Milestone types: `cast` (any listed card cast), `mana_available`,
-`all_on_battlefield`, `any_on_battlefield`, `count_type`. A milestone naming a
+`all_on_battlefield`, `any_on_battlefield`, `some_on_battlefield` (at least
+`count` of the listed cards at once), `count_type`. A milestone naming a
 card that is not in the deck is an error, except in `compare`, where a card
 missing from one deck simply never counts for that deck. With no milestones in
 the config, defaults are used (commander cast, four and six mana) and the report
 says so. The defaults carry target turns: the commander's mana value, 4 and 6.
 `target_turn` is optional and used only by the deck check; it must fall within
-the horizon. `win: true` marks a milestone as how the deck wins; the deck check
-uses the earliest turn the deck wins (a win milestone or the kill clock) to
-estimate the bracket. The check also adds a `combo` milestone of its own for
+the horizon. It is a whole number (`5`) or a range of whole numbers (`4-6`, or
+`"4 to 6"`); a range is judged at its last turn, and the check also reports the
+share of games there by its first. A milestone is a step in the strategy unless
+it has `win: true`, which marks it as how the deck wins; the deck check uses the
+earliest turn the deck wins (a win milestone or the kill clock) to estimate the
+bracket. A deck that wins in combat can leave every milestone as a step: the
+kill clock measures that. If the commander alone reaches a win milestone (cast,
+or on the battlefield), the check says so, as every game would then count as a
+win the turn the commander comes down. `land_count` is optional too: with it,
+the check suggests no land count outside it unless a milestone is off track,
+and says when the list itself is outside it (modal double faced lands are not
+counted). The check also adds a `combo` milestone of its own for
 each two-card infinite combo, and each two-card combo that wins on its own (see
 [Bracket estimate](#bracket-estimate)); you do not write those.
 
@@ -425,8 +445,8 @@ always reads "plays like **at least** bracket N, because ...", with the cards:
   Counting a combo's land lock as mass land denial is this tool's reading, and
   the report says so.
 - **Speed**, from the simulation: the first turn the deck wins, by whichever
-  comes first of a milestone marked as its win (`win: true`, or the app's "This
-  is how the deck wins" box), a two-card combo that wins on its own, or the
+  comes first of a milestone marked as its win (`win: true`, or "How the deck
+  wins" in the app), a two-card combo that wins on its own, or the
   [kill clock](#what-the-report-contains) (every opponent out). A deck is too
   fast for a bracket when it wins within the bracket's turns (turn N itself
   included) in 25% or more of games. The speed bracket is the first one that is
@@ -492,9 +512,11 @@ requests addressed to any other host name. There are three steps:
    pick your Commander bracket, or Not sure (required to go on); the Game
    Changers, mass land denial, extra turns and two-card infinite combos in the
    list are shown as you pick.
-2. **Strategy**: your milestones and their target turns (tick the one that is
-   how the deck wins), the on-track bar (from your bracket; you can change it
-   by hand), games, horizon, seat and seed, and a table to change any card's
+2. **Strategy**: your milestones and their target turns (a turn such as 5, or
+   a range such as 4-6), each marked as a step in the strategy or how the deck
+   wins, the on-track bar (from your bracket; you can change it by hand), the
+   lands you want to run (such as 36-38), games, horizon, seat and seed, and a
+   table to change any card's
    role (for example, mark a card as removal so it is held, or as a payoff so
    it is cast early).
 3. **Report**: the bracket estimate and its reasons (with the speed table, the
@@ -758,7 +780,7 @@ Each folder under `src/goldfish/` holds one kind of logic, and each package's
 
 | Folder | What it does |
 |---|---|
-| `config/` | Settings, milestones, combo requirements as plain data; the YAML config file |
+| `config/` | Settings, milestones, combo requirements as plain data, whole numbers and ranges as players type them; the YAML config file |
 | `mana/` | Colours, costs, mana sources and the exact payment matcher |
 | `data/` | The Scryfall and Commander Spellbook bulk downloads and their cache |
 | `deck/` | Decklist parsing, deck site importers, legality, the deck model |

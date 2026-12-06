@@ -1,6 +1,6 @@
 // Shapes of the JSON the Python server sends and accepts (see src/goldfish/server/routes/).
 
-export type MilestoneType = "cast" | "mana_available" | "all_on_battlefield" | "any_on_battlefield" | "count_type" | "combo";
+export type MilestoneType = "cast" | "mana_available" | "all_on_battlefield" | "any_on_battlefield" | "some_on_battlefield" | "count_type" | "combo";
 
 export interface Milestone {
   id: string;
@@ -9,9 +9,13 @@ export interface Milestone {
   cards?: string[];
   amount?: number;
   card_type?: string;
+  /** count_type: how many permanents; some_on_battlefield: at least this many of the cards. */
   count?: number;
+  /** The turn wanted by; with a range ("4-6") its last turn, which on track is judged at. */
   target_turn: number | null;
-  /** This is how the deck wins: its turn feeds the bracket speed estimate. */
+  /** With a range of target turns, its first turn. */
+  target_from?: number | null;
+  /** This is how the deck wins: its turn feeds the bracket speed estimate. Otherwise a step in the strategy. */
   win?: boolean;
   /** Added by the check (a two-card combo), not by the player. */
   auto?: boolean;
@@ -35,6 +39,8 @@ export interface SettingsIn {
   bracket: number | null;
   /** A bar set by hand; null follows the bracket. */
   on_track_pct: number | null;
+  /** The land count the player wants, [low, high]; the check suggests nothing outside it unless a milestone is off track. */
+  land_range: [number, number] | null;
   milestones: Milestone[];
 }
 
@@ -256,10 +262,15 @@ export interface MilestoneStatus {
   label: string;
   description: string;
   target_turn: number | null;
+  target_from: number | null;
+  /** "T5" or "T4 to T6"; "" with no target. */
+  target_text: string;
   by_turn_pct: number[];
   turn_at_bar: number | null;
   never_pct: number;
   by_target_pct: number | null;
+  /** With a range, the share of games there by its first turn. */
+  by_from_pct: number | null;
   on_track: boolean | null;
   gap_pp: number | null;
   win: boolean;
@@ -376,6 +387,7 @@ export interface Report {
     commander_tax: string;
     elapsed_seconds?: number;
     milestones_are_default: boolean;
+    land_count_wanted?: string | null;
   };
   check: CheckSection;
   milestone_settings: Milestone[];

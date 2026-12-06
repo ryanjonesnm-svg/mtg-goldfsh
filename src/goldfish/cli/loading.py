@@ -6,8 +6,9 @@ import secrets
 import sys
 from pathlib import Path
 
-from goldfish.config.milestones import default_milestones
+from goldfish.config.milestones import default_milestones, parse_target
 from goldfish.config.settings import Settings
+from goldfish.config.whole_range import parse_whole_range
 from goldfish.config.yaml_file import load_config
 from goldfish.data.scryfall import CardIndex, load_index
 from goldfish.data.spellbook import ComboIndex, load_combos
@@ -44,15 +45,26 @@ def apply_bar_args(settings: Settings, bracket: int | None, on_track: float | No
         settings.on_track_override = on_track
 
 
+def apply_land_range(settings: Settings, text: str | None) -> None:
+    """--lands 37 or --lands 36-38, over the config's land_count."""
+    if text is not None:
+        settings.land_range = parse_whole_range(text, "--lands", "36-38")
+
+
 def apply_targets(settings: Settings, specs: list[str]) -> None:
-    """--target MILESTONE=TURN, any number of times."""
+    """--target MILESTONE=TURN or MILESTONE=FROM-TO (a range such as 4-6), any number of times."""
     for spec in specs:
         mid, _, turn = spec.partition("=")
         ms = next((m for m in settings.milestones if m.id == mid.strip()), None)
-        if ms is None or not turn.strip().isdigit():
+        try:
+            start, by = parse_target(turn) if ms is not None and turn.strip() else (None, None)
+        except ValueError:
+            by = None
+        if ms is None or by is None:
             known = ", ".join(m.id for m in settings.milestones)
-            raise ValueError(f"--target expects MILESTONE=TURN with a known milestone id ({known}), got {spec!r}")
-        ms.target_turn = int(turn)
+            raise ValueError(f"--target expects MILESTONE=TURN or MILESTONE=FROM-TO (such as commander=4-6) with a known "
+                             f"milestone id ({known}), got {spec!r}")
+        ms.target_from, ms.target_turn = start, by
 
 
 def complete_settings(settings: Settings, decks: list[Deck]) -> None:

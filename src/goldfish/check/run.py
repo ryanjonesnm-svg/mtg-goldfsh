@@ -69,6 +69,8 @@ def run_check(
     base = engine.run([prep], settings, settings.seed, iters, workers, lambda d, t: say("Simulating your deck", d, t))[0]
     bracket = brackets.estimate(content_part, brackets.speed(base, settings.milestones), settings.bracket, combos_note,
                                 brackets.early_infinite(base, settings.milestones))
+    commander_names = [deck.cards[c].name for c in deck.commanders]
+    bracket["notes"][:0] = brackets.commander_alone_notes(settings.milestones, commander_names)
     _add_simulated_combos(bracket["combos"], auto, settings.milestones, base)
     bracket["combos_checked"] = combos is not None
     if settings.bracket is None:

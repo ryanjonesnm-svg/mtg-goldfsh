@@ -153,12 +153,20 @@ def _land_evidence(ctx: _Context) -> list[str]:
     res, st, focus, settings = ctx.res, ctx.stats, ctx.focus, ctx.settings
     every_drop = _pct(res["drop"][:, :focus].all(axis=1))
     costly = 1 if settings.free_mulligan else 0
-    return [
+    out = [
         f"{st['lands']} lands" + (f" plus {st['mdfc_lands']} modal double faced lands" if st["mdfc_lands"] else ""),
         f"every land drop made through T{focus} in {every_drop:.1f}% of games; {float(res['lands'][:, focus - 1].mean()):.2f} lands in play on T{focus} on average",
         f"screw {_pct(res['screwed']):.1f}% (2 or fewer lands on T{settings.screw_turn}), flood {_pct(res['flooded']):.1f}%",
         f"mulligans that cost a card: {_pct(res['mulligans'] > costly):.1f}%",
     ]
+    if settings.land_range:
+        out.append(f"the land count you want: {settings.land_range_text} (modal double faced lands not counted)")
+    return out
+
+
+def _land_step(exp: dict) -> int:
+    """+2 for the "lands_+2" experiment, -1 for "lands_-1"."""
+    return int(exp["id"].removeprefix("lands_"))
 
 
 def _land_finding(ctx: _Context) -> dict:
@@ -167,36 +175,66 @@ def _land_finding(ctx: _Context) -> dict:
     minus = [ctx.by_id[k] for k in ("lands_-1", "lands_-2") if k in ctx.by_id]
     if not (plus or minus):
         return _finding("lands", "info", "Land count", f"Land count {NOT_RUN}.", evidence, [], None)
+    have, rng, want = ctx.stats["lands"], ctx.settings.land_range, ctx.settings.land_range_text
+
+    def in_range(e: dict) -> bool:
+        """The player's land range, when set, rules out advice that leaves it unless a milestone is off track."""
+        return rng is None or rng[0] <= have + _land_step(e) <= rng[1]
+
     plus_off = [(e, b) for e in plus if (b := ctx.best(e, +1, only_off_track=True))]
-    plus_any = [(e, b) for e in plus if (b := ctx.best(e, +1))]
+    plus_every = [(e, b) for e in plus if (b := ctx.best(e, +1))]
+    plus_any = [p for p in plus_every if in_range(p[0])]
     minus_hurts = [(e, b) for e in minus if (b := ctx.best(e, -1))]
-    minus_helps = [(e, b) for e in minus if (b := ctx.best(e, +1))]
+    minus_every = [(e, b) for e in minus if (b := ctx.best(e, +1))]
+    minus_helps = [p for p in minus_every if in_range(p[0])]
     ids = [e["id"] for e in plus + minus]
+    evidence += [f"outside the {want} lands you want, so not suggested: {_effect_sentence(e, row, m, ctx.bar)}"
+                 for e, (row, m) in plus_every + minus_every if not in_range(e)]
 
     def biggest(pairs):
         e, (row, m) = max(pairs, key=lambda x: x[1][1]["diff"])
-        return _effect_sentence(e, row, m, ctx.bar), row
+        return _effect_sentence(e, row, m, ctx.bar), row, e
 
     if plus_off:
-        sentence, row = biggest(plus_off)
-        return _finding("lands", "problem", f"Too few lands for \"{row['label']}\" by T{row['target_turn']}",
-                        sentence, evidence, ids, MEANINGFUL)
+        inside = [p for p in plus_off if in_range(p[0])]
+        sentence, row, e = biggest(inside or plus_off)
+        title = f"Too few lands for \"{row['label']}\" by T{row['target_turn']}"
+        if not inside:
+            title = f"\"{row['label']}\" by T{row['target_turn']} is off track, and more lands help only past the {want} you want"
+            sentence += (f" That makes {have + _land_step(e)} lands: to stay inside your range, this milestone "
+                         "needs more ramp or cheaper cards, or a later target.")
+        return _finding("lands", "problem", title, sentence, evidence, ids, MEANINGFUL)
+    if rng and not rng[0] <= have <= rng[1]:
+        detail = f"The list has {have} lands, {'fewer' if have < rng[0] else 'more'} than the {want} you want."
+        if have < rng[0] and plus_every:
+            detail += " " + biggest(plus_every)[0]
+        elif have > rng[1] and minus_hurts:
+            e, (row, m) = min(minus_hurts, key=lambda x: x[1][1]["diff"])
+            detail += " Cutting lands has a cost here: " + _effect_sentence(e, row, m, ctx.bar)
+        return _finding("lands", "warning", f"Land count is outside the {want} you want", detail, evidence, ids, MEANINGFUL)
     if minus_helps and not minus_hurts:
-        sentence, _row = biggest(minus_helps)
+        sentence, _row, _e = biggest(minus_helps)
         return _finding("lands", "warning", "You could run fewer lands",
                         sentence + " Cutting lands did not slow any milestone.", evidence, ids, MEANINGFUL)
     if minus and not minus_hurts and not plus_any:
-        return _finding("lands", "info", "Lands are not what limits this deck",
-                        f"Neither cutting nor adding up to two lands changed any on-track rate by {MEANINGFUL_PP:g} points or more. "
-                        "If you flood late, you could try a land fewer.", evidence, ids, MEANINGFUL)
+        detail = (f"Neither cutting nor adding up to two lands changed any on-track rate by {MEANINGFUL_PP:g} points or more"
+                  + (f", within the {want} lands you want." if rng else "."))
+        if rng is None or have - 1 >= rng[0]:
+            detail += " If you flood late, you could try a land fewer."
+        return _finding("lands", "info", "Lands are not what limits this deck", detail, evidence, ids, MEANINGFUL)
     if plus_any:
-        sentence, _row = biggest(plus_any)
+        sentence, _row, _e = biggest(plus_any)
         return _finding("lands", "info", "More lands would make an on-track milestone more reliable",
                         sentence + " Everything is already on track, so this is a trade-off, not a fix.", evidence, ids, MEANINGFUL)
-    detail = "Cutting lands slows your milestones and adding them does not speed them up meaningfully: the land count looks right for your targets."
+    inside = f" {have} lands is inside the {want} you want." if rng else ""
+    detail = ("Cutting lands slows your milestones and adding them does not speed them up meaningfully: the land count looks right "
+              "for your targets." + inside)
     if minus_hurts:
         e, (row, m) = min(minus_hurts, key=lambda x: x[1][1]["diff"])
-        detail = _effect_sentence(e, row, m, ctx.bar) + " Adding lands does not help meaningfully, so the count looks right for your targets."
+        detail = (_effect_sentence(e, row, m, ctx.bar) + " Adding lands does not help meaningfully"
+                  + (" within the range you want" if rng and plus_every else "") + ", so the count looks right for your targets." + inside)
+    elif rng and (plus_every or minus_every):
+        detail = f"No land count inside the {want} you want does meaningfully better than your {have}."
     return _finding("lands", "ok", "Land count looks right", detail, evidence, ids, MEANINGFUL)
 
 
@@ -351,9 +389,16 @@ def _fidelity_finding(ctx: _Context) -> dict | None:
             ev.append(f"{len(unmatched)} unmatched card names: " + ", ".join(c.name for c in unmatched[:8]))
         if plan_tier1:
             ev.append("milestone cards treated as plain N-drops: " + ", ".join(plan_tier1))
-        return _finding("fidelity", "warning", "Some cards are only approximated",
-                        "Unmatched cards sit in the library and are never cast, and Tier 1 cards are cast as plain spells with their text ignored. "
-                        "Results for these cards are approximate.", ev, [], None)
+        parts = []
+        if unmatched:
+            parts.append(f"{len(unmatched)} card name{'s' if len(unmatched) > 1 else ''} did not match any card in Scryfall's data, so "
+                         f"{'they sit' if len(unmatched) > 1 else 'it sits'} in the library and {'are' if len(unmatched) > 1 else 'is'} never cast.")
+        if plan_tier1:
+            parts.append(f"{'All other cards were recognised, but ' if unmatched else 'Every card was recognised, but '}"
+                         f"{len(plan_tier1)} of your milestone cards {'have' if len(plan_tier1) > 1 else 'has'} rules text the simulator "
+                         "does not model yet (Tier 1): they are cast for their mana cost and their text is ignored.")
+        title = "Some cards are not recognised" if unmatched else "Some milestone cards' text is not modelled"
+        return _finding("fidelity", "warning", title, " ".join(parts) + " Results that depend on them are approximate.", ev, [], None)
     if tier1:
         return _finding("fidelity", "info", f"{len(tier1)} cards are modelled as plain N-drops",
                         "Their rules text is ignored (Tier 1). None of them is a milestone card.", [", ".join(c.name for c in tier1[:12])], [], None)

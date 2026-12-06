@@ -51,11 +51,15 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("deck", help="decklist file, or a deck link (Archidekt, TappedOut, Deckstats)")
     add_common_args(ck)
     add_simulation_args(ck)
-    ck.add_argument("--target", action="append", metavar="MILESTONE=TURN", help="set a milestone's target turn, e.g. commander=4 (repeatable)")
+    ck.add_argument("--target", action="append", metavar="MILESTONE=TURN",
+                    help="set a milestone's target turn or range of turns, e.g. commander=4 or commander=4-6 (repeatable)")
     ck.add_argument("--bracket", type=int, choices=sorted(BRACKET_ON_TRACK_PCT), help="your Commander bracket; sets the on-track bar: "
                     + ", ".join(f"{b}: {p:g}%%" for b, p in BRACKET_ON_TRACK_PCT.items())
                     + ". Leave it out if you are not sure: the bar then comes from the bracket the check estimates")
     ck.add_argument("--on-track", type=float, metavar="PCT", help="share of games that must reach a milestone by its target turn; overrides the bracket")
+    ck.add_argument("--lands", metavar="N or LOW-HIGH",
+                    help="the land count you want to stay within, e.g. 37 or 36-38: the check suggests no land count outside it "
+                         "unless a milestone is off track")
     ck.add_argument("--no-experiments", action="store_true", help="skip the what-if experiments (faster, but no land or colour advice)")
 
     sv = sub.add_parser("serve", help="start the app in your browser")

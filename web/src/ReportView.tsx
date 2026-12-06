@@ -16,6 +16,13 @@ const AREA_LABEL: Record<string, string> = {
   tutors: "Tutors", cards: "Card flow", fidelity: "Card modelling",
 };
 
+/** " (target)" beside the target turn in a milestone's table; with a range, its first and last turns are marked. */
+function targetNote(m: MilestoneStatus, turn: number): string {
+  if (turn === m.target_turn) return m.target_from ? " (end of target)" : " (target)";
+  if (turn === m.target_from) return " (start of target)";
+  return m.target_from && m.target_turn && turn > m.target_from && turn < m.target_turn ? " (in target)" : "";
+}
+
 function MilestoneCard({ m, bar }: { m: MilestoneStatus; bar: number }) {
   return (
     <div className="ms-card">
@@ -28,7 +35,10 @@ function MilestoneCard({ m, bar }: { m: MilestoneStatus; bar: number }) {
         {m.target_turn ? (
           <>
             <span className="hero">{pct(m.by_target_pct)}</span>
-            <span className="sub">of games by turn {m.target_turn} (needs {bar}%)</span>
+            <span className="sub">
+              of games by turn {m.target_turn}{m.target_from ? `, the end of your ${m.target_text} target` : ""} (needs {bar}%)
+              {m.target_from ? `; ${pct(m.by_from_pct)} by turn ${m.target_from}` : ""}
+            </span>
           </>
         ) : (
           <span className="sub">No target turn set.</span>
@@ -40,11 +50,11 @@ function MilestoneCard({ m, bar }: { m: MilestoneStatus; bar: number }) {
       </div>
       <ChartOrTable
         title=""
-        chart={<CumulativeChart byTurn={m.by_turn_pct} bar={bar} target={m.target_turn} label={m.label} />}
+        chart={<CumulativeChart byTurn={m.by_turn_pct} bar={bar} target={m.target_turn} targetFrom={m.target_from} label={m.label} />}
         table={
           <table>
             <thead><tr><th>Turn</th><th className="num">Reached by then</th></tr></thead>
-            <tbody>{m.by_turn_pct.map((p, i) => <tr key={i}><td>T{i + 1}{m.target_turn === i + 1 ? " (target)" : ""}</td><td className="num">{pct(p)}</td></tr>)}</tbody>
+            <tbody>{m.by_turn_pct.map((p, i) => <tr key={i}><td>T{i + 1}{targetNote(m, i + 1)}</td><td className="num">{pct(p)}</td></tr>)}</tbody>
           </table>
         }
       />
@@ -320,6 +330,7 @@ function LandSweep({ report }: { report: Report }) {
       <p className="muted">
         Each point is your list with that many lands, played over the same shuffles. Added lands are basics; cut lands are replaced by a plain
         3 mana spell. Whiskers are 95% intervals on the change.
+        {report.settings.land_count_wanted ? ` You want ${report.settings.land_count_wanted} lands, so the check suggests nothing outside that unless a milestone is off track.` : ""}
       </p>
       <div className="ms-grid">
         {targeted.map((m) => {

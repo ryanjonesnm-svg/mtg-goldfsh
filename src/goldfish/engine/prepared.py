@@ -9,6 +9,7 @@ import numpy as np
 from goldfish.cards import roles
 from goldfish.cards.effect_model import BUILD_KINDS, KILL_KINDS
 from goldfish.cards.model import Activated, Boost, CardModel, Trigger
+from goldfish.config.milestones import BATTLEFIELD_TYPES
 from goldfish.config.settings import Settings
 from goldfish.data.scryfall import normalise_name
 from goldfish.deck.model import Deck
@@ -66,7 +67,8 @@ class Prepared:
 
 def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, missing_ok: bool = False) -> Prepared:
     """missing_ok (used by compare) lets a milestone name a card this deck lacks:
-    'cast' and 'any' milestones then ignore it, and 'all_on_battlefield' can never complete."""
+    'cast', 'any' and 'some' milestones count it as never there, and
+    'all_on_battlefield' can never complete."""
     cards = deck.cards
     ms_cids, combos, held, plan_cids = _milestone_lookups(deck, settings, missing_ok)
     return Prepared(
@@ -156,7 +158,7 @@ def _milestone_lookups(deck: Deck, settings: Settings, missing_ok: bool):
                 cids.add(MISSING_CID)
                 continue
             cids.add(cid)
-            if ms.type in ("all_on_battlefield", "any_on_battlefield") and not cards[cid].permanent and not cards[cid].is_land:
+            if ms.type in BATTLEFIELD_TYPES and not cards[cid].permanent and not cards[cid].is_land:
                 raise ValueError(f"milestone '{ms.id}': '{name}' is not a permanent, so it can never be on the battlefield")
         hand = set()
         if ms.type == "combo":

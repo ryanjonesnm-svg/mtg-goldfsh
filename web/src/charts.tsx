@@ -49,9 +49,11 @@ function Tooltip({ tip }: { tip: { x: number; y: number; content: ReactNode } | 
   );
 }
 
-/** Share of games that have reached a milestone by each turn, with the on-track bar and the target turn. */
-/** Share of games that have reached something by each turn. bar draws a dashed reference line (null for none). */
-export function CumulativeChart({ byTurn, bar, target, label }: { byTurn: number[]; bar: number | null; target: number | null; label: string }) {
+/** Share of games that have reached something by each turn. bar draws a dashed reference line (null for none);
+ * target marks the target turn, and targetFrom shades a range of target turns up to it. */
+export function CumulativeChart({ byTurn, bar, target, targetFrom = null, label }: {
+  byTurn: number[]; bar: number | null; target: number | null; targetFrom?: number | null; label: string;
+}) {
   const hover = useHover();
   const W = useWidth(hover.ref);
   const H = 180;
@@ -94,10 +96,15 @@ export function CumulativeChart({ byTurn, bar, target, label }: { byTurn: number
             <text x={m.l + iw + 6} y={y(bar) + 4}>{bar}% bar</text>
           </g>
         )}
+        {target && targetFrom && (
+          <rect x={x(targetFrom)} y={m.t} width={x(target) - x(targetFrom)} height={ih} fill="var(--series-1)" opacity={0.08} />
+        )}
         {target && (
           <g>
             <line x1={x(target)} x2={x(target)} y1={m.t - 4} y2={m.t + ih} stroke="var(--axis)" strokeWidth={1} strokeDasharray="3 3" />
-            <text x={x(target)} y={m.t - 6} textAnchor="middle" className="label-primary">target T{target}</text>
+            <text x={targetFrom ? (x(targetFrom) + x(target)) / 2 : x(target)} y={m.t - 6} textAnchor="middle" className="label-primary">
+              {targetFrom ? `target T${targetFrom} to T${target}` : `target T${target}`}
+            </text>
           </g>
         )}
         <path d={path} fill="none" stroke="var(--series-1)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />

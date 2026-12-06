@@ -18,6 +18,33 @@ def _first_turns(res: dict, ks: list[int]) -> np.ndarray:
     return turns.min(axis=1)
 
 
+def commander_alone_notes(milestones: list[Milestone], commander_names: list[str]) -> list[str]:
+    """A milestone marked as how the deck wins that the commander alone
+    reaches (cast, or on the battlefield): almost always a slip, as the speed
+    then counts every game the commander comes down as a win."""
+    cmd = {n.lower() for n in commander_names}
+    out = []
+    for m in milestones:
+        if not m.win or m.auto:
+            continue
+        names = {c.lower() for c in m.cards}
+        mine = names & cmd
+        if m.type in ("cast", "any_on_battlefield"):
+            alone = bool(mine)
+        elif m.type == "some_on_battlefield":
+            alone = len(mine) >= m.count
+        elif m.type == "all_on_battlefield":
+            alone = bool(names) and names <= cmd
+        else:
+            alone = False
+        if alone:
+            how = "cast" if m.type == "cast" else "on the battlefield"
+            out.append(f"\"{m.label}\" is marked as how the deck wins, but your commander alone being {how} reaches it, so "
+                       "every game where the commander comes down counts as a win in the speed above. If the deck wins "
+                       "another way (combat, say), make it a step in the strategy instead.")
+    return out
+
+
 def speed(res: dict, milestones: list[Milestone]) -> dict:
     """The first turn each game wins, by whichever comes first: a milestone
     marked as a win (the player's, or a combo that wins) or the kill clock

@@ -30,6 +30,8 @@ def milestone_status(res: dict, settings: Settings) -> list[dict]:
             "label": ms.label,
             "description": ms.describe(),
             "target_turn": ms.target_turn,
+            "target_from": ms.target_from,
+            "target_text": ms.target_text,
             "by_turn_pct": by_turn,
             "turn_at_bar": at_bar,
             "never_pct": round(100 * float((turns == 0).mean()), 1),
@@ -38,6 +40,9 @@ def milestone_status(res: dict, settings: Settings) -> list[dict]:
             "auto": ms.auto,
             "url": ms.url,
         }
+        # A range of target turns ("4-6") is judged at its last turn; the share
+        # by its first turn is reported alongside.
+        row["by_from_pct"] = by_turn[ms.target_from - 1] if ms.target_from else None
         if ms.target_turn:
             pct = by_turn[ms.target_turn - 1]
             row["by_target_pct"] = pct
@@ -63,8 +68,9 @@ def verdict(ms_status: list[dict], bar: float) -> dict:
         worst = min((m for m in targeted if not m["on_track"]), key=lambda m: m["gap_pp"])
         when = (f"{bar:g}% of games get there by T{worst['turn_at_bar']}" if worst["turn_at_bar"]
                 else f"fewer than {bar:g}% of games get there within the horizon")
+        aim = f" (target {worst['target_text']})" if worst.get("target_from") else ""
         head = (f"Off track for {len(targeted) - len(on)} of {len(targeted)} milestones. "
-                f"\"{worst['label']}\" is reached by T{worst['target_turn']} in {worst['by_target_pct']:.1f}% of games "
+                f"\"{worst['label']}\"{aim} is reached by T{worst['target_turn']} in {worst['by_target_pct']:.1f}% of games "
                 f"(needs {bar:g}%); {when}.")
         status = "off_track"
     return {"status": status, "headline": head, "on_track": len(on), "targeted": len(targeted)}

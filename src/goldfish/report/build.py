@@ -121,6 +121,7 @@ def settings_block(settings: Settings, policy: MulliganPolicy, seed: int, iterat
         "opponents": settings.opponents,
         "commander_tax": "not modelled (a goldfish never removes the commander)",
         "milestones_are_default": settings.milestones_are_default,
+        "land_count_wanted": settings.land_range_text or None,
     }
 
 

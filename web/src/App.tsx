@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS: SettingsIn = {
   seed: null,
   bracket: null,
   on_track_pct: null,
+  land_range: null,
   milestones: [],
 };
 

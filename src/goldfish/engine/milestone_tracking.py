@@ -30,6 +30,8 @@ class MilestoneTracking:
                     hit = cids <= bf_cids
                 elif t == "any_on_battlefield":
                     hit = bool(cids & bf_cids)
+                elif t == "some_on_battlefield":
+                    hit = len(cids & bf_cids) >= ms.count
                 elif t == "count_type":
                     hit = self._count_type(ms.card_type) >= ms.count
             if hit:

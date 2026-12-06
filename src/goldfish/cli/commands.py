@@ -12,6 +12,7 @@ from goldfish.check.run import run_check
 from goldfish.check.text import render_check_text
 from goldfish.cli.loading import (
     apply_bar_args,
+    apply_land_range,
     apply_targets,
     card_index,
     combo_index,
@@ -83,6 +84,7 @@ def cmd_sim(args) -> int:
 def cmd_check(args) -> int:
     settings = settings_from_args(args)
     apply_bar_args(settings, args.bracket, args.on_track)
+    apply_land_range(settings, args.lands)
     index = card_index(args)
     try:
         deck = load_deck_or_link(args.deck, index, settings, args.commander)

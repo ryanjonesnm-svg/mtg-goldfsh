@@ -87,7 +87,7 @@ export function ComparePanel({ deckA, settings }: { deckA: DeckIn; settings: Set
                   const b = result.status_b[i];
                   return (
                     <tr key={m.id}>
-                      <td>{m.label}{a.target_turn ? ` (T${a.target_turn})` : ""}</td>
+                      <td>{m.label}{a.target_turn ? ` (${a.target_text || `T${a.target_turn}`})` : ""}</td>
                       <td className="num">{a.target_turn ? pct(a.by_target_pct) : ""}</td>
                       <td className="num">{b.target_turn ? pct(b.by_target_pct) : ""}</td>
                       <td className={`num${m.turn.significant ? " strong" : ""}`}>{signed(m.turn.diff, 2)} ±{m.turn.ci95.toFixed(2)}</td>
