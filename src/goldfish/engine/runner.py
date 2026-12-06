@@ -1,9 +1,15 @@
-"""The Monte Carlo runner: seeded games, split across processes."""
+"""The Monte Carlo runner: seeded games, split across processes.
+
+Each worker process watches the process that started it and ends as soon as
+that one does, so a run that is stopped (or killed for taking too long)
+leaves nothing running behind it."""
 
 from __future__ import annotations
 
 import math
+import multiprocessing
 import os
+import threading
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -20,6 +26,20 @@ from goldfish.engine.results import allocate_results
 def load_card_scripts(deck: Deck) -> dict:
     """The Tier 3 script module of each scripted card, by card id."""
     return {cid: load_module(c.script) for cid, c in enumerate(deck.cards) if c.script}
+
+
+def _end_with_parent() -> None:
+    """Worker initializer: a thread that waits for the parent process to
+    end, then ends this one at once, even in the middle of a game."""
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+
+    def watch() -> None:
+        parent.join()
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True, name="end-with-parent").start()
 
 
 def _run_chunk(args):
@@ -72,7 +92,7 @@ def run(
     else:
         size = math.ceil(iterations / (workers * 4))
         jobs = [(preps, settings, seed, s, min(iterations, s + size)) for s in range(0, iterations, size)]
-        with ProcessPoolExecutor(max_workers=workers) as ex:
+        with ProcessPoolExecutor(max_workers=workers, initializer=_end_with_parent) as ex:
             for start, outs in ex.map(_run_chunk, jobs):
                 merge(start, outs)
                 done += len(outs[0]["mulligans"]) if outs else 0

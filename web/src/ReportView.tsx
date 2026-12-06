@@ -184,6 +184,15 @@ function KillClockPanel({ report }: { report: Report }) {
         }
       />
       <p className="muted" style={{ margin: 0 }}>Out means {kc.definition}</p>
+      {report.sim?.board_limit && report.sim.board_limit.games > 0 && (
+        <p className="muted" style={{ margin: 0 }}>
+          {report.sim.board_limit.games === 1 ? "1 game" : `${report.sim.board_limit.games} games`} reached{" "}
+          {report.sim.board_limit.limit} permanents on the battlefield, the most a game keeps. No more tokens were made
+          {report.sim.board_limit.games === 1 ? " in it" : " in them"}, so a board that kept growing is understated there
+          ({report.sim.board_limit.games === 1 ? "game" : "games"} {report.sim.board_limit.examples.join(", ")}, numbered from 0,
+          seed {report.settings.seed}).
+        </p>
+      )}
     </section>
   );
 }
@@ -506,6 +515,7 @@ function Method({ report }: { report: Report }) {
     URL.revokeObjectURL(a.href);
   };
   const tiers = report.static.tiers;
+  const read = report.static.text_read;
   return (
     <section className="panel stack">
       <h2>How this was measured</h2>
@@ -520,6 +530,12 @@ function Method({ report }: { report: Report }) {
         {s.combat_policy && <li>{s.combat_policy}</li>}
         <li>Commander tax: {s.commander_tax}.</li>
         <li>Card modelling: {Object.entries(tiers).map(([t, n]) => (t === "0" ? `${n} unmatched` : `${n} at Tier ${t}`)).join(", ")} (Tier 1 means the card's text is ignored).</li>
+        <li>
+          Card text read: {read.full} of {read.cards} non-basic cards in full, {read.partial} in part, {read.none} not at all (cast as
+          generic stand-ins), counting copies.
+          {read.none_names.length > 0 && <> Not read: {read.none_names.join(", ")}.</>}
+          {read.partial_names.length > 0 && <> Read in part: {read.partial_names.join(", ")}.</>}
+        </li>
       </ul>
       {ck.caveats.map((c) => <p key={c} className="muted">{c}</p>)}
       <div><button className="btn" onClick={download}>Download the full report (JSON)</button></div>

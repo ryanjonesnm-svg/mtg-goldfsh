@@ -45,9 +45,20 @@ POISON_TO_LOSE = 10
 COMMANDER_DAMAGE_TO_LOSE = 21
 # An opponent's library at the start: 100 cards less the commander and an opening hand of seven.
 OPPONENT_LIBRARY = 92
+# An opponent's hand, where an effect counts it (Windfall): the opponents of a
+# goldfish never cast anything, so they keep a full hand.
+OPPONENT_HAND = 7
+# Paying life instead of mana (Bolas's Citadel) stops here: a player keeps
+# some life against the attacks a goldfish's opponents never make.
+LIFE_FLOOR = 10
 
 # Triggers resolved in one turn before the engine stops a loop (Sanguine
 # Bond with Exquisite Blood kills three opponents in about 240).
 TRIGGER_BUDGET = 3000
 # Times a repeatable activated ability is used in one turn, at most.
 ABILITY_REPEATS = 20
+# Permanents on your battlefield, at most: past this no more tokens are made
+# and the game is marked (the report says how many games reached it). A
+# board this size has long since killed the table, and the limit keeps a
+# loop that makes tokens without end from using all the memory.
+BOARD_CAP = 500

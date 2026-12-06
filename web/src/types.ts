@@ -74,6 +74,8 @@ export interface StaticStats {
   sources: Record<string, number>;
   roles: Record<string, number>;
   tiers: Record<string, number>;
+  /** Non-basic cards, counting copies: all their text read, part of it, or none (Tier 1). */
+  text_read: { cards: number; full: number; partial: number; none: number; partial_names: string[]; none_names: string[] };
 }
 
 export interface DeckSummary {
@@ -373,7 +375,7 @@ export interface Report {
   warnings: WarningRow[];
   static: StaticStats;
   cards: CardRow[];
-  sim?: { kill_clock?: KillClock };
+  sim?: { kill_clock?: KillClock; board_limit?: { limit: number; games: number; examples: number[] } };
   settings: {
     seed: number;
     iterations: number;

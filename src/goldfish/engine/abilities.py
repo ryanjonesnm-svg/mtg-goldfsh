@@ -11,8 +11,13 @@ turn go before combat, on a creature that is about to attack. Everything else
 goes after combat, most useful first: effects that win (damage, poison,
 milling, losing the game), then ones that build (tokens, counters, life,
 fetching lands), then draws and Treasure. An ability with X uses all the mana
-it can. Only an ability that moves toward a win spends Treasure; one that wins
-or fetches lands may sacrifice the card."""
+it can. Only an ability that moves toward a win spends Treasure. An ability
+that removes +1/+1 counters from a creature (Walking Ballista) is used only
+when its damage knocks an opponent out then, as the counters attack every
+turn otherwise; other counters (Dragon's Hoard's gold) are spent freely. A card is
+sacrificed to its own ability to win or fetch lands at once, and for cards or
+tokens once it has nothing better to do (a mana rock: once the hand is out of
+spells)."""
 
 from __future__ import annotations
 
@@ -46,7 +51,10 @@ class Abilities:
             ability = self._choose_loyalty(p)
             if ability is None:
                 continue
-            p.loyalty += ability.loyalty
+            if ability.loyalty > 0:  # a plus ability puts loyalty counters on it
+                self._put_counters(p, "loyalty", ability.loyalty)
+            else:
+                p.loyalty += ability.loyalty
             ctx = Ctx(p)
             for e in ability.effects:
                 self._apply(e, ctx)
@@ -94,16 +102,35 @@ class Abilities:
                 return
             self._use(p, a)
 
+    def _cash_in(self, p: Permanent, a: Activated) -> bool:
+        """Whether to sacrifice p for what a does. Winning or fetching lands:
+        always. Cards, tokens and the like: a mana source only once the hand
+        holds no spell it could cast (Mind Stone), anything else at once."""
+        if a.kinds & (KILL_KINDS | {"land_search"}):
+            return True
+        if p.mana is None and not (p.cid >= 0 and self.prep.board_mana[p.cid]):
+            return True
+        return not any(self.prep.castable[c] and not self.prep.landish[c] for c in self.hand)
+
     def _use(self, p: Permanent, a: Activated) -> None:
         """Activate as many times as the ability allows and mana pays for."""
-        repeat = 1 if (a.tap or a.x or a.sacrifice or a.bounce or a.once or (a.cost is None and not a.life)) else ABILITY_REPEATS
+        repeat = 1 if (a.tap or a.x or a.sacrifice or a.bounce or a.once or (a.cost is None and not a.life and not a.remove)) \
+            else ABILITY_REPEATS
         for _ in range(repeat):
             if p not in self.battlefield or not self._worth(a, p):
                 return
+            if a.sacrifice and not self._cash_in(p, a):
+                return
             if a.tap and (p.tapped or (self.is_creature(p) and p.sick and not self.has_haste(p.cid))):
+                return
+            if a.remove and not self._remove_ok(p, a):
                 return
             if not self._pay_ability(p, a):
                 return
+            if a.remove == "+1/+1":
+                p.counters -= a.remove_n
+            elif a.remove:
+                p.named[a.remove] -= a.remove_n
             if a.sacrifice:
                 self.leave_battlefield(p)
             elif a.bounce:
@@ -114,6 +141,25 @@ class Abilities:
             self.x_paid = 1
             if self.kill_turn:
                 return
+
+    def _remove_ok(self, p: Permanent, a: Activated) -> bool:
+        """Whether to remove counters from p for a. Other kinds of counter
+        are there to be removed (Dragon's Hoard's gold). A +1/+1 counter is
+        power the creature attacks with every turn, so it goes only for
+        damage that knocks an opponent out now, or to put counters on two or
+        more other creatures."""
+        have = p.counters if a.remove == "+1/+1" else p.named_count(a.remove)
+        if have < a.remove_n:
+            return False
+        if a.remove != "+1/+1":
+            return True
+        if any(e.kind == "plus_counters" and e.scope in ("all", "others") for e in a.effects):
+            return sum(1 for q in self._creatures() if q is not p) >= 2
+        per = sum(e.n for e in a.effects if e.kind in ("damage_one", "damage_each") and not e.counted)
+        if not per:
+            return False
+        alive = [o.life for o in self.opponents if o.alive]
+        return bool(alive) and per * (have // a.remove_n) >= min(alive)
 
     def _pay_ability(self, p: Permanent, a: Activated) -> bool:
         keep = not (a.kinds & KILL_KINDS)

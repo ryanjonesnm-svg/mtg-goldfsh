@@ -1,6 +1,7 @@
 """Handlers for the effects that win games: damage and life loss, life,
-poison and proliferate, milling, losing and winning the game, tokens,
-counters, pumps until end of turn, and Approach of the Second Sun.
+poison and proliferate, milling, losing and winning the game, tokens, pumps
+until end of turn, and Approach of the Second Sun. Counters are in
+goldfish.engine.counters.
 
 Each takes the effect and its Ctx (None for a spell). Aimed effects go at the
 player the trigger names when the card says "that player", otherwise at the
@@ -14,6 +15,7 @@ from goldfish.cards.model import Boost
 from goldfish.engine.constants import KILL_ALT_WIN, KILL_DRAIN, KILL_LOSE_EFFECT, KILL_MILL, KILL_POISON, POISON_TO_LOSE
 from goldfish.engine.events import Ctx
 from goldfish.engine.opponents import Opponent
+from goldfish.engine.permanent import token_mana_profile
 
 
 class KillEffects:
@@ -83,7 +85,7 @@ class KillEffects:
                         if p.named[name] > 0:
                             self._put_counters(p, name, 1)
                 if p.loyalty > 0:
-                    p.loyalty += 1
+                    self._put_counters(p, "loyalty", 1)
             self._fire("proliferate")
 
     # --- libraries ----------------------------------------------------------------------
@@ -143,34 +145,11 @@ class KillEffects:
     # --- the board ----------------------------------------------------------------------
 
     def _do_tokens(self, e: Effect, ctx: Ctx | None) -> None:
-        self.create_creature_tokens(self._amount(e.n, e.count, ctx), e.power, e.types, e.haste, keywords=e.keywords,
-                                    toxic=e.toxic, attacking=e.attacking, poisonous=e.poisonous, lethal=e.lethal)
-
-    def _do_counters_self(self, e: Effect, ctx: Ctx | None) -> None:
-        source = ctx.source if ctx is not None else None
-        if source is not None and source in self.battlefield:
-            self._put_counters(source, e.counter, self._amount(e.n, e.count, ctx))
-
-    def _do_plus_counters(self, e: Effect, ctx: Ctx | None) -> None:
-        n = self._amount(e.n, e.count, ctx)
-        source = ctx.source if ctx is not None else None
-        if e.scope in ("all", "others"):
-            for p in self._creatures():
-                if not (e.scope == "others" and p is source):
-                    self._put_counters(p, "+1/+1", n)
-        else:
-            target = self._best_creature()
-            if target is not None:
-                self._put_counters(target, "+1/+1", n)
-
-    def _put_counters(self, p, counter: str, n: int) -> None:
-        if n <= 0:
-            return
-        if counter == "+1/+1":
-            p.counters += n
-        else:
-            p.add_named(counter, n)
-        self._fire("counters", subject=p, amount=n, counter=counter)
+        made = self.create_creature_tokens(self._amount(e.n, e.count, ctx), e.power, e.types, e.haste, keywords=e.keywords,
+                                           toxic=e.toxic, attacking=e.attacking, poisonous=e.poisonous, lethal=e.lethal,
+                                           mana=token_mana_profile(e), toughness=e.toughness)
+        if e.until:  # "sacrifice them at the beginning of the next end step"
+            self.leave_at_end.extend((p, e.until) for p in made)
 
     def _do_pump(self, e: Effect, ctx: Ctx | None) -> None:
         """A bonus until end of turn (cleared at cleanup)."""

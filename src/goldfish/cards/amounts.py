@@ -15,9 +15,13 @@ COUNT_RES = (
     (re.compile(r"^(?:the number of )?creature cards in your graveyard"), "graveyard:creature"),
     (re.compile(r"^(?:the number of )?cards in your graveyard"), "graveyard"),
     (re.compile(r"^your devotion to (?P<colour>white|blue|black|red|green)"), "devotion:{colour}"),
-    (re.compile(r"^(?:cardname's|its|that creature's) power"), "power_self"),
+    (re.compile(r"^cardname's power"), "power_self"),
+    (re.compile(r"^its power"), "power_it"),  # the creature a trigger is about, else this card
+    (re.compile(r"^that creature's power"), "power_that"),  # the creature a trigger is about, only
     (re.compile(r"^the greatest power among creatures you control"), "max_power"),
-    (re.compile(r"^half (?:their|that player's|his or her) library"), "half_library"),
+    (re.compile(r"^the total power of creatures you control"), "total_power"),
+    (re.compile(r"^half (?:of )?(?:their|that player's|his or her) library"), "half_library"),
+    (re.compile(r"^the greatest number of cards a player discarded this way"), "discarded_most"),
     (re.compile(r"^the number of (?P<what>[a-z]+?)s? you control"), "control:{what}"),
     (re.compile(r"^the number of (?P<what>[a-z]+) (?:creatures|permanents) you control"), "control:{what}"),
 )
@@ -32,7 +36,8 @@ FOR_EACH_RES = (
     (re.compile(rf"^creature cards? in your graveyard{END}"), "graveyard:creature"),
     (re.compile(rf"^cards? in your graveyard{END}"), "graveyard"),
     (re.compile(rf"^(?P<counter>[a-z0-9+/\-]+) counters? on (?:cardname|it){END}"), "counters_self:{counter}"),
-    (re.compile(rf"^opponents?(?: you have)?{END}"), "opponents"),
+    (re.compile(rf"^opponents?(?: you have| who drew a card this way)?{END}"), "opponents"),
+    (re.compile(rf"^card types? among cards in your graveyard{END}"), "grave_types"),
     (re.compile(rf"^(?P<what>[a-z]+) you control{END}"), "control:{what}"),
     (re.compile(rf"^(?P<what>[a-z]+) (?:creature|permanent)s? you control{END}"), "control:{what}"),
 )

@@ -75,10 +75,16 @@ IRREGULAR_PLURALS = {"elves": "elf", "dwarves": "dwarf", "wolves": "wolf", "were
                      "fungi": "fungus", "octopi": "octopus", "pegasi": "pegasus", "sphinxes": "sphinx", "foxes": "fox"}
 
 
+# Type words that end in "s" in the singular ("a plains", "a cyclops"); words in "-us" (fungus, octopus) are too.
+SINGULAR_S = frozenset({"plains", "cyclops", "thalakos"})
+
+
 def singular(word: str) -> str:
     """A type word in the singular: 'goblins' -> 'goblin', 'elves' -> 'elf'."""
     if word in IRREGULAR_PLURALS:
         return IRREGULAR_PLURALS[word]
+    if word in SINGULAR_S or word.endswith("us"):
+        return word
     if word.endswith("ies") and len(word) > 4:
         return word[:-3] + "y"
     if word.endswith("s") and not word.endswith("ss"):
@@ -112,7 +118,7 @@ def line_context(line: str, is_spell: bool) -> str:
     return "static"
 
 
-KEYWORD_LINE = re.compile(r"^[a-z ,'\-]+$")
+KEYWORD_LINE = re.compile(r"^[a-z ,'\-]+(?: \d+)?(?:, [a-z ,'\-]+(?: \d+)?)*$")  # "flying", "annihilator 2", "toxic 1, haste"
 
 
 def is_keyword_line(line: str) -> bool:

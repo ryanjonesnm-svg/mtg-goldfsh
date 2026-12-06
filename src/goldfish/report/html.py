@@ -10,6 +10,8 @@ import html
 import json
 import math
 
+from goldfish.report.static import text_read_line
+
 W, H = 640, 220
 ML, MR, MT, MB = 44, 16, 14, 30
 
@@ -455,9 +457,13 @@ def _fidelity(report: dict) -> str:
             f"<tr><td><span class='tier'>{tier}</span></td><td>{name}</td><td class='num'>{r['qty']}</td>"
             f"<td>{esc(r['role'])}</td><td>{esc(r['behaviour'])}<div class='notes'>{notes}</div></td></tr>"
         )
+    tr = report["static"]["text_read"]
+    unread = "".join(f"<p class='notes'><b>{label}:</b> {esc(', '.join(names))}</p>"
+                     for label, names in (("Text not read", tr["none_names"]), ("Text read in part", tr["partial_names"])) if names)
     return (
         f"<h2>Card fidelity</h2><p class='sub'>{esc(summary)} (counting copies). Tier 1 cards are cast as a generic N-drop with their text "
         "ignored; a Tier 1 creature still attacks with its printed power and keywords.</p>"
+        f"<p>{esc(text_read_line(tr))}</p>{unread}"
         "<div class='card'><table><thead><tr><th>Tier</th><th>Card</th><th class='num'>Qty</th><th>Role</th><th>Behaviour and notes</th></tr></thead><tbody>"
         + "".join(rows)
         + "</tbody></table></div>"

@@ -6,6 +6,7 @@ from __future__ import annotations
 from goldfish.cards.effect_model import Condition
 from goldfish.cards.text import BASIC_TYPE_BITS
 from goldfish.config.settings import STARTING_LIFE
+from goldfish.engine.constants import OPPONENT_HAND
 from goldfish.engine.permanent import Permanent
 from goldfish.mana.colours import LETTER_BIT, WUBRG
 
@@ -24,10 +25,16 @@ class Conditions:
         k, n = cond.kind, cond.n
         if k == "control":
             return self._count_control(cond.what, cond.distinct) >= n
+        if k == "control_none":
+            return self._count_control(cond.what) == 0
         if k == "named":
             return source is not None and sum(1 for p in self.battlefield if p.cid == source.cid) >= n
         if k == "life":
             return self.life >= n
+        if k == "paid":
+            return self.optional_paid
+        if k == "untapped":
+            return source is not None and not source.tapped
         if k == "life_exact":
             return self.life == n
         if k == "life_start":
@@ -130,11 +137,24 @@ class Conditions:
             return len(self.graveyard)
         if count == "graveyard:creature":
             return sum(1 for c in self.graveyard if self.cards[c].creature)
-        if count == "power_self":
+        if count in ("power_self", "power_it", "power_that"):
+            # power_it and power_that: the creature the trigger is about (one
+            # that died or entered); power_it falls back to this card.
+            subject = ctx.subject if ctx is not None and isinstance(ctx.subject, Permanent) else None
             source = ctx.source if ctx is not None else None
-            return self.power_of(source) if source is not None else 0
+            p = source if count == "power_self" else subject or (source if count == "power_it" else None)
+            return self.power_of(p) if p is not None else 0
         if count == "max_power":
             return max((self.power_of(p) for p in self._creatures()), default=0)
+        if count == "total_power":
+            return sum(max(0, self.power_of(p)) for p in self._creatures())
+        if count == "grave_types":  # Emrakul, the Promised End
+            return len(set().union(*(self.cards[c].types for c in self.graveyard)) & CARD_TYPES) if self.graveyard else 0
+        if count.startswith("fill_hand:"):  # "draw cards equal to the difference" (Kozilek)
+            return max(0, int(count[10:]) - len(self.hand))
         if count == "half_library":
             return opponent.library // 2 if opponent is not None else 0
+        if count == "discarded_most":  # Windfall: ctx.amount is what you discarded
+            mine = ctx.amount if ctx is not None else 0
+            return max(mine, OPPONENT_HAND if any(o.alive for o in self.opponents) else 0)
         raise ValueError(f"unknown amount rule {count!r}")

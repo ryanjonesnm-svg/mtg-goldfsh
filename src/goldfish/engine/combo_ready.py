@@ -100,7 +100,7 @@ class ComboReadiness:
             if req.kind == "untapped":
                 untapped.add(req.cid)
         if untapped:
-            srcs = [p.mana for p in self.battlefield if p.mana is not None and not p.tapped and not p.sick and p.cid not in untapped]
+            srcs = [s for s, p in zip(*self.pool()) if p.cid not in untapped]
         total = add_costs(costs)
         return total is None or can_cast(total, srcs, self.floating)
 
@@ -129,7 +129,7 @@ class ComboReadiness:
         if k == "creature_mana":
             return sum(1 for p in self._creatures() if not p.tapped and not p.sick) >= req.n
         if k == "commander_unsick":
-            return any(p.cid in self.prep.commanders and not p.sick for p in self.battlefield)
+            return any(p.card in self.prep.commanders and not p.sick for p in self.battlefield)
         return self._game_requirement_met(req, combo)
 
     def _card_requirement_met(self, req: PreparedRequirement, perm, entering: bool) -> bool:

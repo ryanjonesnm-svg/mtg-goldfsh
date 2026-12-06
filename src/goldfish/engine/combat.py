@@ -84,7 +84,7 @@ class Combat:
             return source.attached_to is target
         if b.scope == "self":
             return source is target
-        if b.scope == "tokens" and target.cid >= 0:
+        if b.scope == "tokens" and not target.token:
             return False
         if b.scope == "others" and source is target:
             return False
@@ -94,11 +94,50 @@ class Combat:
         if boosts is None:
             boosts = self._active_boosts()
         kinds = p.kinds if p.cid < 0 else self.prep.kinds[p.cid]
-        power = (p.power if p.cid < 0 else self.base_power(p.cid)) + p.counters
+        power = (p.power if p.cid < 0 or p.power else self.base_power(p.cid)) + p.counters
         for b, source in boosts:
             if self._boost_applies(b, source, p, kinds):
                 power += b.power
         return power
+
+    def toughness_of(self, p: Permanent, boosts=None) -> int:
+        """Its toughness with counters and every bonus that applies. A token
+        made before its toughness was recorded counts its power, at least 1."""
+        if boosts is None:
+            boosts = self._active_boosts()
+        if p.cid >= 0:
+            body = self.cards[p.cid].body
+            base = body.toughness if body is not None and body.toughness is not None else self.base_power(p.cid)
+        else:
+            base = p.toughness if p.toughness is not None else max(1, p.power)
+        kinds = p.kinds if p.cid < 0 else self.prep.kinds[p.cid]
+        return base + p.counters + sum(b.toughness for b, source in boosts if b.toughness and self._boost_applies(b, source, p, kinds))
+
+    def _lethal_toughness(self) -> None:
+        """A creature whose toughness a bonus took to 0 or less dies (Skullclamp on a 1/1)."""
+        boosts = self._active_boosts()
+        for p in [p for p in self._creatures() if self.toughness_of(p, boosts) <= 0]:
+            if p in self.battlefield:
+                self.leave_battlefield(p)
+
+    def _clamp(self) -> bool:
+        """Skullclamp: equip it to a creature token its bonus kills, for the
+        cards its "dies" trigger draws. Never a card. True when it was used."""
+        boosts = None
+        for q in self.battlefield:
+            if q.cid < 0 or not self.prep.clamp[q.cid]:
+                continue
+            clamp = next(b for b in self.prep.boosts[q.cid] if b.scope == "equipped" and b.toughness < 0)
+            if boosts is None:
+                boosts = self._active_boosts()
+            victims = [p for p in self._creatures() if p.token and p is not q.attached_to
+                       and self.toughness_of(p, boosts) + clamp.toughness <= 0]
+            if not victims or not self.pay(clamp.equip, keep_treasure=True):
+                continue
+            q.attached_to = min(victims, key=lambda p: (self.power_of(p, boosts), p.sick is False))
+            self._lethal_toughness()
+            return True
+        return False
 
     def _traits(self, p: Permanent, boosts) -> tuple[bool, int, bool, int, int]:
         """(infect, strikes, lifelink, toxic, poisonous) with every bonus that applies."""
@@ -132,7 +171,7 @@ class Combat:
         if not creatures:
             return None
         boosts = self._active_boosts()
-        return max(creatures, key=lambda p: (self.can_attack(p), self.power_of(p, boosts), p.cid in self.prep.commanders, -p.cid))
+        return max(creatures, key=lambda p: (self.can_attack(p), self.power_of(p, boosts), p.card in self.prep.commanders, -p.cid))
 
     def attach(self, equipment: Permanent) -> None:
         equipment.attached_to = self._best_creature()
@@ -157,6 +196,8 @@ class Combat:
                 return
             if self.pay(boosts[0].equip, keep_treasure=True):
                 p.attached_to = target
+                if boosts[0].toughness < 0:
+                    self._lethal_toughness()  # Skullclamp on a 1/1
 
     def _equip_for_haste(self, equipment: Permanent, cost) -> None:
         held = equipment.attached_to
@@ -166,7 +207,7 @@ class Combat:
         waiting = [c for c in self._creatures() if c.sick and self._could_attack_with_haste(c) and not self.can_attack(c)]
         if waiting:
             boosts = self._active_boosts()
-            target = max(waiting, key=lambda c: (self.power_of(c, boosts), c.cid in self.prep.commanders, -c.cid))
+            target = max(waiting, key=lambda c: (self.power_of(c, boosts), c.card in self.prep.commanders, -c.cid))
             if self.pay(cost, keep_treasure=True):
                 equipment.attached_to = target
                 return
@@ -191,7 +232,7 @@ class Combat:
             if not alive:
                 break
             infect, strikes, _lifelink, toxic, poisonous = self._traits(p, boosts)
-            commander = p.cid if p.cid in self.prep.commanders else None
+            commander = p.card if p.card in self.prep.commanders else None
             i = min(alive, key=lambda j: copies[j].closeness(infect, commander))
             for _ in range(strikes):
                 copies[i].combat_damage(power, commander, infect, toxic)
@@ -254,7 +295,7 @@ class Combat:
         if power <= 0:
             return []
         infect, strikes, lifelink, toxic, poisonous = self._traits(p, boosts)
-        commander = p.cid if p.cid in self.prep.commanders else None
+        commander = p.card if p.card in self.prep.commanders else None
         hits = []
         for _ in range(strikes):
             if not target.alive:

@@ -20,6 +20,7 @@ def allocate_results(n, H, M, C):
     kill_how:   KILL_* code for how the last opponent went out
     opp_out:    opponents out by the end of each turn
     opp_life_lost: life the opponents have lost by the end of each turn, all together
+    board_capped: the battlefield reached BOARD_CAP permanents, so tokens went unmade
     """
     return {
         "mulligans": np.zeros(n, dtype=np.int8),
@@ -40,4 +41,5 @@ def allocate_results(n, H, M, C):
         "kill_how": np.zeros(n, dtype=np.int8),
         "opp_out": np.zeros((n, H), dtype=np.int8),
         "opp_life_lost": np.zeros((n, H), dtype=np.int16),
+        "board_capped": np.zeros(n, dtype=bool),
     }

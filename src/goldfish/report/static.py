@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from goldfish.cards import roles
+from goldfish.cards.fidelity import FULL, NONE, PARTIAL, text_read
 from goldfish.cards.model import CardModel, LandFilter
 from goldfish.deck.model import Deck
 from goldfish.mana.colours import LETTER_BIT
@@ -21,6 +22,8 @@ def _source_mask(deck: Deck, card: CardModel) -> int:
         for lf in card.lands:
             if lf.mana is not None:
                 mask |= lf.mana.all_mask
+            for bm in lf.board_mana:  # Gaea's Cradle, Temple of the False God
+                mask |= bm.colours_made
             if lf.fetch is not None:
                 filt, _ = lf.fetch
                 for other in deck.cards:
@@ -30,7 +33,16 @@ def _source_mask(deck: Deck, card: CardModel) -> int:
                                 mask |= of.mana.all_mask
     elif card.mana is not None and not card.mana.sacrifice:
         mask |= card.mana.all_mask
+    if not card.is_land and not card.is_mdfc_land:
+        for bm in card.board_mana:  # Elvish Archdruid, Mox Opal
+            mask |= bm.colours_made
     return mask
+
+
+def text_read_line(tr: dict) -> str:
+    """One sentence on how much of the deck's card text is read."""
+    return (f"Card text read: {tr['full']} of {tr['cards']} non-basic cards in full, {tr['partial']} in part, "
+            f"{tr['none']} not at all (cast as generic stand-ins), counting copies.")
 
 
 def _fetchable(card: CardModel, filt: LandFilter) -> bool:
@@ -50,6 +62,8 @@ def static_stats(deck: Deck) -> dict:
     types = Counter()
     role_counts = Counter()
     tiers = Counter()
+    read = Counter()
+    read_names: dict[str, list[str]] = {PARTIAL: [], NONE: []}
     lands = mdfc = nonland = 0
     mv_total = 0.0
 
@@ -59,6 +73,11 @@ def static_stats(deck: Deck) -> dict:
             continue
         role_counts[card.role] += n
         tiers[card.tier] += n
+        if not (card.is_land and "basic" in card.types):
+            how = text_read(card)
+            read[how] += n
+            if how in read_names:
+                read_names[how].append(card.name)
         for t in TYPE_ORDER:
             if t in card.types:
                 types[t] += n
@@ -97,6 +116,15 @@ def static_stats(deck: Deck) -> dict:
         "types": {t: types.get(t, 0) for t in TYPE_ORDER},
         "roles": dict(sorted(role_counts.items(), key=lambda kv: -kv[1])),
         "tiers": {str(k): tiers[k] for k in sorted(tiers)},
+        # Non-basic cards, counting copies: all their text read, part of it, or none (Tier 1).
+        "text_read": {
+            "cards": sum(read.values()),
+            "full": read[FULL],
+            "partial": read[PARTIAL],
+            "none": read[NONE],
+            "partial_names": sorted(read_names[PARTIAL]),
+            "none_names": sorted(read_names[NONE]),
+        },
         "notes": [
             "curve and pips count every nonland card including commanders; modal double faced lands count as lands",
             "hybrid pips count a fraction to each colour",

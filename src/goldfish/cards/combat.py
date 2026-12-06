@@ -8,18 +8,22 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from goldfish.cards.amounts import count_rule
+from goldfish.cards.effect_model import CHOSEN_TYPE
 from goldfish.cards.model import Body, Boost
 from goldfish.cards.text import count_word, singular
 from goldfish.mana.cost import parse_cost
 
-PT_RE = r"\+(?P<p>\d+)/\+(?P<t>\d+)"
+PT_RE = r"(?P<p>[+-]\d+)/(?P<t>[+-]\d+)"  # "+2/+0"; Skullclamp's "+1/-1"
 KEYWORDS_RE = r"(?P<kw>[a-z0-9 ,]+)"
 ANTHEM_RE = re.compile(rf"^(?P<other>other )?(?P<who>[a-z ]+?) you control get {PT_RE}(?: and have {KEYWORDS_RE})?")
 ANTHEM_KW_RE = re.compile(rf"^(?:(?P<other>other )?(?P<who>[a-z ]+?) you control|all (?P<all>[a-z]+) creatures) have {KEYWORDS_RE}")
+CHOSEN_ANTHEM_RE = re.compile(rf"^(?P<other>other )?creatures you control of the chosen type get {PT_RE}(?: and have {KEYWORDS_RE})?")
 ATTACHED_RE = re.compile(rf"^(?P<what>equipped|enchanted) creature gets {PT_RE}(?: and has {KEYWORDS_RE})?")
 ATTACHED_KW_RE = re.compile(rf"^(?P<what>equipped|enchanted) creature has {KEYWORDS_RE}")
-NOT_SUBTYPES = {"white", "blue", "black", "red", "green", "colorless", "multicolored", "monocolored", "legendary", "artifact",
-                "nontoken", "token", "attacking", "blocking", "tapped", "untapped", "historic", "snow"}
+# Words a bonus may name that are not creature types the engine matches. Colours are matched
+# (goldfish.engine.prepared.colour_words, and a token's colour as it is made).
+NOT_SUBTYPES = {"legendary", "artifact", "nontoken", "token", "attacking", "blocking", "tapped", "untapped", "historic", "snow"}
 GRANTED = {"infect": "infect", "double strike": "double strike", "lifelink": "lifelink", "haste": "haste"}
 EQUIP_RE = re.compile(r"^equip(?: [a-z ]+)? (?P<cost>(?:\{[^}]+\})+)")
 ETB_COUNTERS_RE = re.compile(r"cardname enters (?:the battlefield )?with (?P<n>\w+) \+1/\+1 counters? on it")
@@ -90,18 +94,26 @@ def _body(rec: dict, front: dict, lines: list[str], out: CombatReading) -> Body:
     if "poisonous" in keywords:
         m = next((POISONOUS_RE.search(line) for line in lines if POISONOUS_RE.search(line)), None)
         poisonous = int(m[1]) if m else 1
-    counters = 0
+    counters, counters_rule = 0, ""
+    x_cost = "{x}" in (front.get("mana_cost") or rec.get("mana_cost") or "").lower()
     for i, line in enumerate(lines):
         if m := ETB_COUNTERS_RE.search(line):
             n = count_word(m["n"])
-            if n is None:
-                out.notes.append("enters with X +1/+1 counters: counted as 1, as X is paid as 1")
-                n = 1
-            counters += n
-            out.used.add(i)
+            if n is not None:
+                counters += n
+                out.used.add(i)
+                continue
+            where = re.search(r"where x is (.+?)(?:[.,;]|$)", line) if m["n"] == "x" else None
+            crule = count_rule(where[1].replace("other creatures", "creatures")) if where else ("x" if x_cost and m["n"] == "x" else "")
+            if crule:
+                counters_rule = crule  # "with X +1/+1 counters": the X paid, or what "where X is" counts
+                out.used.add(i)
+            else:
+                out.notes.append(f"enters with a number of +1/+1 counters the engine cannot count: '{line[:60]}'")
     return Body(power=power, toughness=toughness, power_rule=rule, haste="haste" in keywords,
                 double_strike="double strike" in keywords, infect="infect" in keywords, toxic=toxic,
-                lifelink="lifelink" in keywords, defender="defender" in keywords, etb_counters=counters, poisonous=poisonous)
+                lifelink="lifelink" in keywords, defender="defender" in keywords, etb_counters=counters, poisonous=poisonous,
+                etb_counters_rule=counters_rule)
 
 
 def _granted(text: str | None) -> dict:
@@ -125,8 +137,8 @@ def _boosts(lines: list[str], subtypes: frozenset[str], out: CombatReading) -> N
             groups = m.groupdict()
             p, t = int(groups.get("p") or 0), int(groups.get("t") or 0)
             grants = _granted(groups.get("kw"))
-            if not (p or t or any(grants.values())):
-                continue
+            if p <= 0 and t <= 0 and not any(grants.values()):
+                continue  # a penalty only: a removal Aura (goldfish.cards.opponent_only) or a reanimation Aura's -1/-0
             if m["what"] == "equipped":
                 if equip is None:
                     out.notes.append("equipment with no equip cost read: its bonus is not used")
@@ -136,10 +148,16 @@ def _boosts(lines: list[str], subtypes: frozenset[str], out: CombatReading) -> N
             else:
                 out.boosts.append(Boost(p, t, "enchanted", **grants))
                 out.used.add(i)
+        elif m := CHOSEN_ANTHEM_RE.match(line):
+            grants = _granted(m["kw"])
+            out.boosts.append(Boost(int(m["p"]), int(m["t"]), "others" if m["other"] else "all",
+                                    subtypes=frozenset({CHOSEN_TYPE}), **grants))
+            out.used.add(i)
         elif (m := ANTHEM_RE.match(line)) or (m := ANTHEM_KW_RE.match(line)):
             boost = _anthem(m)
             if boost is None:
-                out.notes.append(f"bonus for some creatures not read: '{line[:60]}'")
+                if not line.rstrip(".").endswith(" have riot"):  # riot: goldfish.cards.counters
+                    out.notes.append(f"bonus for some creatures not read: '{line[:60]}'")
             elif boost.power or boost.toughness or boost.keywords or boost.toxic or boost.poisonous:
                 out.boosts.append(boost)
                 out.used.add(i)

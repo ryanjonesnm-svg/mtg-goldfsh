@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from goldfish.report.static import text_read_line
+
 
 def _turn_label(v) -> str:
     return "never" if v is None else f"T{v}"
@@ -43,6 +45,12 @@ def render_cards(report: dict) -> list[str]:
         + ", ".join(f"Tier {k}: {v}" for k, v in tiers.items() if k != "0")
         + (f", UNMATCHED: {tiers['0']}" if "0" in tiers else "")
     )
+    tr = report["static"]["text_read"]
+    out.append(text_read_line(tr))
+    if tr["none_names"]:
+        out.append("  Text not read: " + ", ".join(tr["none_names"]))
+    if tr["partial_names"]:
+        out.append("  Text read in part: " + ", ".join(tr["partial_names"]))
     labels = {
         0: "UNMATCHED (placeholder in the library, never cast)",
         3: "Tier 3: scripted",

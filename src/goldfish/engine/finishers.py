@@ -41,6 +41,8 @@ class Finishers:
     def _finisher_ready(self, cid: int, face: int) -> bool:
         if self.prep.x_finisher[cid]:
             return self._x_kills(cid, face)
+        if self.combat_done:
+            return False  # a pump after combat wins nothing
         c = self.cards[cid]
         entering = c.creature
         extra = []

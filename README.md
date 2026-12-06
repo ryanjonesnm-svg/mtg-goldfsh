@@ -86,7 +86,9 @@ All the commands and their options are under [Commands](#commands).
 
 10,000 games take a few seconds: games run in parallel worker processes, and
 because every game has its own seed the result does not depend on the split. A
-full deck check, with its experiments, takes about 10 seconds.
+full deck check, with its experiments, takes about 10 seconds. Each worker
+ends as soon as the run that started it does, so stopping a run (Ctrl+C, or
+closing the window) leaves nothing running.
 
 ### Updating
 
@@ -576,7 +578,85 @@ The rules the simulated player follows are stated in every report.
   then everything else, biggest first. A rock goes down before a plan card when
   the plan card stays castable afterwards. Removal and counterspells are held;
   damage aimed only at players is cast like any other spell. An Aura waits for
-  a creature to put it on.
+  a creature to put it on. A spell that costs less by itself (The Great Henge,
+  by your greatest power) is judged at what it costs now.
+- **Card flow**: what to discard (to an effect, a cost or down to seven) is
+  a land when the hand holds more than one, or nothing else; otherwise the
+  costliest spell. Scry and surveil keep a card on top when it is wanted soon:
+  a land while your lands (on the battlefield, in hand and kept) are fewer than
+  the costliest spell in hand needs (at least 4, at most 7), a milestone card,
+  or a castable spell costing at most two more than your lands; the rest go to
+  the bottom or the graveyard. Looking at the top cards and taking some
+  (Impulse, Collected Company) takes a milestone card first, then a land when
+  the hand has none, then the soonest castable spell; onto the battlefield, the
+  costliest. Cards exiled by an impulse draw (until their window ends), the top
+  of the library (Courser of Kruphix, Bolas's Citadel) and lands in the
+  graveyard (Crucible of Worlds) are played before cards in hand of the same
+  priority. Bolas's Citadel pays life only while that leaves you 10 or more.
+- **Cycling**: a landcycler is cycled for the land your colours need most when
+  the hand holds no land, at the start of the main phase when no land can be
+  played and at the end of your turn with mana left over. Other cycling is
+  used at the end of your turn, with mana left over, on a card you will not
+  use: a land beyond what your hand needs (six lands at least), held removal,
+  or a card with no castable cost.
+- **Optional costs** ("you may pay {1}. If you do, draw a card"): mana is paid
+  when it is there (Treasures are kept), a discard is made when the hand has a
+  card (your least needed), and a sacrifice uses a token (never a Treasure or
+  a card) or, for a land, a tapped land first.
+- **X spells** whose X is not the kill (draw X, enters with X counters) are
+  cast after your other spells, with all the mana left as X (at least 1).
+- **Modal spells**: "choose one" takes the mode most useful in a goldfish: one
+  toward a win (damage, poison, milling) first, then cards (draws, searches,
+  returns), then mana and the board (Treasure, tokens, counters, pumps), then
+  anything else. "Choose two" takes the best two. "Choose one or more", "one
+  or both" and "any number" use every mode, and Akroma's Will uses both, as
+  your commander is usually out by then. A trigger's modes (Felidar Retreat)
+  are chosen the same way. A card whose modes are all removal is held like
+  removal.
+- **Copies**: the abilities a spell's casting triggers wait together and
+  resolve before it: those that copy that spell first (Echoes of Eternity),
+  then those that copy every spell you control (Ulalek, doubling the copies
+  there are), then the rest, so a copy of every waiting trigger finds the
+  others still there. A copy of a permanent spell enters as a token copy with
+  its own entering abilities. A token copy or clone copies your best permanent
+  it may: a milestone card first, then the highest mana value, then the most
+  power; a clone is cast only when there is something to copy. The legend rule
+  keeps the card over a token copy. Trigger doublers (Panharmonicon, Roaming
+  Throne, Echoes of Eternity) and token doublers (Doubling Season) multiply as
+  the rules say.
+- **Mana tokens**: Eldrazi Spawn and Scions are sacrificed for {C} like a
+  Treasure, even while summoning sick, and still attack.
+- **Mana from odd places**: an altar (Ashnod's Altar) sacrifices tokens only,
+  never a card, and a Spirit Guide is exiled from the hand; both only when a
+  spell needs that mana, and after the sources that stay (lands, rocks,
+  dorks), with Treasures. Chrome Mox exiles the
+  coloured card in hand the deck needs least, and Mox Diamond is cast only
+  with a land in hand to discard. "Choose a colour" (Coldsteel Heart, a
+  Thriving land's second colour) names the colour the deck's costs ask for
+  most. Lands that need others (Urza's Tower, the Verges, Mystic Sanctuary)
+  check the board when they are played or tapped. Untapping lands (Frantic
+  Search) and playing an extra land this turn (Explore) happen as the spell
+  resolves.
+- **Counters**: replacements that add counters (Hardened Scales) apply
+  before those that double them (Doubling Season), the order that makes the
+  most, each time counters are put on a permanent and on the counters it
+  enters with (a planeswalker's loyalty too). Riot takes haste when the
+  creature arrives before combat on your turn with power 3 or more, and a
+  +1/+1 counter otherwise. An ability that removes +1/+1 counters (Walking
+  Ballista) is used only when its damage knocks an opponent out then, since
+  the counters attack every turn otherwise; other counters (Dragon's Hoard's
+  gold) are spent freely.
+- **The graveyard**: a return to the battlefield (Reanimate, Sun Titan, Animate
+  Dead) takes a milestone card first, then the highest mana value, and its own
+  entering abilities happen; a return to the hand takes a land when the hand
+  has none, otherwise the spell the deck most wants, as a tutor does. A spell
+  that only returns a card is cast only when there is one to return. Entomb
+  puts a creature in the graveyard when the deck can bring creatures back,
+  otherwise the card with the highest mana value. A card you may cast from the
+  graveyard (flashback, jump-start, retrace, escape) is a candidate like a card
+  in hand; unearth, embalm, eternalize and encore use the mana left once
+  nothing else can be cast, the biggest creature first, unearth and encore
+  only before combat.
 - **Finishers are held**: a team pump (Overrun, Craterhoof Behemoth) is cast
   only when it makes this turn's attack knock out an opponent who would
   otherwise survive. An X spell whose X is the kill (Exsanguinate) waits until
@@ -595,16 +675,24 @@ The rules the simulated player follows are stated in every report.
   blocks. Each attacker hits the opponent closest to losing to its damage, by
   life, poison or 21 commander damage, judged by playing the damage out. Tokens
   made tapped and attacking join the attack. Equipment is attached before combat
-  with mana left over from casting. Double strike, lifelink, infect, toxic and
+  with mana left over from casting. Skullclamp goes on a creature token its
+  -1 toughness kills, for its two cards, when nothing else can be cast; never
+  on a card. Double strike, lifelink, infect, toxic and
   poisonous count. All combat damage is dealt at once; the triggers it sets off
   ("whenever a creature you control deals combat damage to a player") come after.
 - **Triggers** go into a queue and resolve in the order they fired, so one
   trigger can set off another (Sanguine Bond with Exquisite Blood). A turn
   stops resolving triggers after 3,000, so a loop that never kills ends.
+- **Board limit**: a game keeps at most 500 permanents on your battlefield;
+  past that no more tokens are made. A board that size has killed the table
+  long before, and the limit stops a loop that makes tokens without end from
+  using all the memory. Games that reach it are counted in the report's
+  warnings and under the kill clock, with their numbers and the seed.
 - **Turn order**: untap, upkeep (upkeep triggers), draw, main phase (main phase
   triggers, then casting), planeswalker abilities, combat (beginning of combat
   triggers, pumps, attack, damage, then damage triggers), second main phase
-  (abilities with mana left over), end step (end step triggers), cleanup
+  (spells drawn or exiled during combat, abilities with mana left over,
+  cycling), end step (end step triggers), cleanup
   (discard to seven, into the graveyard). Then each opponent takes a turn that
   only matters to your cards: their upkeep ("each player's upkeep" triggers),
   their draw (an opponent with an empty library loses), their end step.
@@ -618,8 +706,9 @@ The rules the simulated player follows are stated in every report.
 Castability is decided by exact bipartite matching of mana units to coloured
 pips, with generic mana paid from what is left. A land that makes W or U pays
 one pip, not one of each. Signets and other `{1}, {T}: Add ...` filters,
-"three mana of any one colour" sources, hybrid and `{2/W}` pips, and floating
-mana inside a main phase are all handled exactly. See `src/goldfish/mana/payment.py`.
+filter lands with a hybrid input, `{2}` inputs (Cabal Coffers), "three mana of
+any one colour" sources, hybrid and `{2/W}` pips, and floating mana inside a
+main phase are all handled exactly. See `src/goldfish/mana/payment.py`.
 
 ## Fidelity tiers
 
@@ -627,29 +716,107 @@ Every card reports the tier that handled it, in the text report, the HTML
 report and the JSON. Nothing is approximated silently: each card lists what was
 ignored or simplified.
 
+The report also says how much of the deck's card text is read: how many
+non-basic cards (counting copies) are read in full, in part (a note says some
+of their text is not modelled) and not at all, naming the last two groups. A
+deck check with any card not read in full opens its caveats with that count,
+so a verdict on a deck the tool only partly understands says so. Notes that
+record a deliberate simplification (life payments, X paid as 1) do not count
+as unread text.
+
+Text that only acts on opponents is read as such and set aside, with a note
+saying why it has no effect in a goldfish: removal and counters on a creature
+or land ("when it enters, destroy target creature an opponent controls"),
+removal Auras ("enchanted creature gets -2/-2"), opponents sacrificing (Grave
+Pact, Sheoldred, Whispering One's upkeep), evasion and blocking rules ("all creatures able to block it do so", "can't be
+blocked", annihilator, ward), what opponents may not do ("your opponents can't
+cast ..."), their hands and turns (Thought-Knot Seer, Emrakul, the Promised
+End), and wishes (Commander has no cards outside the game). Such a card counts
+as read. Text that gains you something from what opponents do (Rhystic Study,
+It That Betrays) is different: that value is real and the goldfish cannot see
+it, so the card stays unread.
+
 - **Tier 1: numbers only.** Cast as a generic N-drop; its text is ignored. A
   creature still attacks with its printed power, toughness and keywords, and
   its behaviour says so ("generic 4-drop (threat): attacks as a 4/4 with
-  flying; other card text ignored"). Most stax pieces, payoffs and
-  opponent-triggered draw land here.
+  flying; other card text ignored"). Payoffs the tool cannot read and
+  opponent-triggered draw land here; stax that only restricts opponents is
+  set aside instead (see above).
 - **Tier 2: role from card data.** Typed Scryfall fields plus narrow regexes give
   a role (land, mana rock, mana dork, land ramp, ramp, ritual, card draw, tutor,
-  removal, threat, other) and a set of modelled effects: mana abilities, draw,
+  removal, threat, other) and a set of modelled effects: mana abilities
+  (including filter lands with a hybrid input and inputs of {2}, as on Cabal
+  Coffers and Nykthos), mana worked out from the board each time it is needed
+  (counted, as on Gaea's Cradle, Elvish Archdruid and Karametra's Acolyte; its
+  colour from the board, as on Reflecting Pool, Mox Amber and Bloom Tender;
+  under a condition, as on Temple of the False God, Mox Opal and the Tainted
+  lands; spent only on some spells, as on Cavern of Souls, Delighted Halfling
+  and Eldrazi Temple), mana abilities given to your lands or creatures
+  (Chromatic Lantern, Urborg, Prismatic Omen, Cryptolith Rite), Auras that
+  enchant a land and add to its mana (Wild Growth, Utopia Sprawl, Fertile
+  Ground; an untapped land of the type it needs first), extra mana when a land
+  or creature is tapped (Zendikar Resurgent, Leyline of Abundance), "produces
+  twice as much" (Mana Reflection, Nyxbloom Ancient), rocks that do not untap
+  (Mana Vault, Grim Monolith), Fabled Passage untapping its land with four
+  lands, draw,
   land search (including lists of basic types, as on Farseek), sacrificing a
   card to fetch lands (Sakura-Tribe Elder, Wayfarer's Bauble, Myriad
   Landscape), battle lands entering untapped with two basics, cost reducers
   (a colour, card types, a creature type or the type chosen as it enters, as
   on the Medallions, Foundry Inspector and Herald's Horn; the chosen type is
-  the deck's most common creature type), tutors (milestone cards first), Treasure, extra land drops,
-  upkeep draw; damage and life loss to each opponent or one, life gain, creature
-  tokens (with haste when they have it), on cast, on entering, at upkeep or at
-  the end step; creature bodies (power from a `*` rule where it counts lands,
+  the deck's most common creature type), additional costs of sacrificing a
+  permanent (a token goes first, then the least needed), tutors (milestone cards
+  first), Treasure, extra land drops, upkeep draw, mana a trigger adds (Lotus
+  Cobra's landfall); damage and life loss to each opponent or one, life gain,
+  creature tokens (with haste when they have it), on cast, on entering, at upkeep
+  or at the end step; sacrificing a card for cards or tokens once it has nothing
+  better to do (Mind Stone once the hand holds no castable spell); creature bodies (power from a `*` rule where it counts lands,
   creatures, artifacts, cards in hand or the graveyard), haste, double strike,
   infect, toxic, poisonous, lifelink, defender, +1/+1 counters on entering;
   anthems and lords (by creature type), Equipment and Auras that boost or grant
   infect, lifelink, double strike or haste (Swiftfoot Boots and Lightning
   Greaves move to the strongest creature that only summoning sickness keeps
   home), haste for your creatures.
+  Card flow: drawing and discarding (yours, an opponent's or each player's),
+  wheels (Wheel of Fortune, Windfall, Timetwister), putting cards back, scry,
+  surveil and putting the top cards back in any order (Ponder), looking at
+  the top cards and taking some (Impulse, Collected Company, Grisly Salvage),
+  impulse draws (exiled cards you may play for a while), playing from the top
+  of the library or lands from the graveyard, Bolas's Citadel's life payment,
+  discarding as an additional cost, cycling and landcycling, optional costs
+  before "if you do", what a land does as it enters (a Temple's scry), lands
+  that sacrifice themselves as they enter to fetch (Riveteers Overlook), X
+  spells that draw or put counters, and triggers on "one or more" things
+  entering or dying or that fire only once each turn.
+  Copies and doubling: copies of the spell being cast (Echoes of Eternity,
+  Ulalek, Fused Atrocity), copies of your waiting triggers (Ulalek), token
+  copies (Kiki-Jiki, Mirrorpool, Helm of the Host's equipped creature),
+  clones (Clone, Spark Double, Phyrexian Metamorph), the legend rule, trigger
+  doublers (Panharmonicon, Roaming Throne, Echoes of Eternity) and token
+  doublers (Doubling Season, Parallel Lives). Eldrazi: Spawn and Scion tokens
+  as mana, cast triggers by mana value (Kozilek's Unsealing), cost reducers
+  with a mana value floor (It That Heralds the End), for the first spell each
+  turn (Conduit of Ruin) or on a land (Eye of Ugin), "each permanent you tap
+  for {C} adds an extra {C}" (Forsaken Monument), anthems and triggers by
+  colour ("colorless creatures you control get +2/+2"), drawing up to seven
+  (Kozilek, the Great Distortion) and exiling the top of a library as a mill
+  (Ulamog). Searches in triggered and activated abilities (Sword of the
+  Animist, Conduit of Ruin's tutor to the top), and "modified" creatures.
+  Counters: replacements that add or double them (Hardened Scales, Doubling
+  Season, Branching Evolution, Winding Constrictor), more on creatures as they
+  enter (Metallic Mimic, Renata), riot (Rhythm of the Wild), evolve, doubling
+  the counters on a permanent (Kalonian Hydra), removing counters as a cost
+  (Walking Ballista, Dragon's Hoard), other kinds a card enters with (Wishclaw
+  Talisman), triggers on counters being put, and counters put on the creature
+  an Equipment or Aura is on, on "that creature", on attackers or on a
+  creature type. The graveyard: returns to the hand, the battlefield or the
+  top of the library (Eternal Witness, Sun Titan, Reanimate, Splendid
+  Reclamation, Life from the Loam), reanimation Auras (Animate Dead,
+  Necromancy), Whip of Erebos's haste and exile, milling yourself, searches
+  that put a card into the graveyard (Entomb, Buried Alive), flashback (with a
+  life payment too), jump-start, retrace, escape (and "sacrifice it unless it
+  escaped"), unearth, embalm, eternalize and encore. Graveyard hate aimed at
+  opponents (Bojuka Bog, Tormod's Crypt) is set aside.
   The ways to win: damage and life loss to each opponent or one, poison
   counters, proliferate (poison and counters on your permanents), milling,
   making opponents draw, "loses the game", "you win the game" with its
@@ -658,9 +825,20 @@ ignored or simplified.
   storm copies, X spells, team pumps and creature tokens (with the keywords and
   abilities they are made with). These are read on cast, on entering, from
   triggers (upkeep, combat, attacks, combat damage, enters, dies, casts, life
-  gained or lost, draws, counters put, proliferate, end step) and from activated
+  gained or lost, draws, counters put, proliferate, end step; a trigger may pick
+  creatures by type, keyword, "power 4 or greater" or the chosen type, and
+  magecraft counts the spells you cast) and from activated
   and planeswalker loyalty abilities. An amount can be a count ("for each
   creature you control", "your devotion to black", "half their library").
+  Mana from odd places: Spirit Guides, Chrome Mox, Mox Diamond, altars that
+  sacrifice tokens (Ashnod's Altar), Everflowing Chalice, "choose a colour"
+  (Coldsteel Heart, the Thriving lands), Urza's lands together, the Verges,
+  extra mana from a land type (Crypt Ghast) and better Treasures (Goldspan
+  Dragon). Untapping lands (Frantic Search), an extra land this turn
+  (Explore), lands that count others of their type (Mystic Sanctuary), spells
+  that cost less by themselves (The Great Henge), modal spells and modal
+  triggers ("choose one", "one or more"), Skullclamp, and conditions such as
+  "if you control no Snakes" (Ophiomancer).
 - **Tier 3: your script.** A Python file per card for the handful of cards your
   deck turns on. It replaces the Tier 2 behaviour for that card.
 
@@ -732,8 +910,8 @@ This tool is not a rules engine, and it should not be mistaken for one.
   so the tool can say how fast a deck kills a table that does nothing.
 - No stack, no priority, no instant speed responses, no counterspells resolving.
   Removal and counterspells are held, never cast.
-- It does not handle cascade, extra turns, extra combats, copies of
-  permanents, complex replacement effects or layers.
+- It does not handle cascade, extra turns, extra combats, complex replacement
+  effects or layers.
 - It will not notice that two of your own cards turn each other off. Hushbringer
   stops creature enters-the-battlefield triggers, which blanks Thassa's Oracle;
   a mana and tempo model cannot see that and does not claim to.
@@ -746,35 +924,92 @@ Each of these shows up as a note on the affected card.
 
 - Modal double faced cards with a land back are played as lands only when no
   other land is in hand, and their front face is never cast.
-- X spells are cast with X = 1, except those whose X is the kill (see
-  "Finishers are held"). Split cards cast the first castable half. Adventure
+- X spells whose X is the kill wait for it (see "Finishers are held"), and
+  those whose X draws or puts counters are cast last with all the mana left;
+  any other X is paid as 1. Split cards cast the first castable half. Adventure
   halves are not modelled.
 - Rituals are cast only when they enable another spell.
 - Triggers on what opponents do (Rhystic Study, Smothering Tithe) never fire,
   apart from their upkeep and their draw.
-- Mana abilities whose costs are not `{T}`, `{1}`, life or sacrificing the card
-  itself are ignored (filter lands with a hybrid input, for instance). Abilities
-  whose output is not understood ("one mana of the chosen colour") fall back to
-  Scryfall's `produced_mana` as one mana of any of those colours.
-- Mana spending restrictions ("spend this mana only on ...") are ignored.
+- Mana abilities whose costs are not `{T}`, mana, life, sacrificing the card
+  itself, exiling it from the hand (Simian Spirit Guide) or sacrificing a
+  creature to an altar (Ashnod's Altar, tokens only) are ignored (exerting,
+  discarding). Lion's Eye Diamond is never used. Abilities whose output is not
+  understood fall back to Scryfall's `produced_mana` as one mana of any of
+  those colours. A filter's coloured input ({R/W}) and each mana of an input of
+  2 or more come from lands, rocks and floating mana, never from another
+  filter's output; inputs of 1 (Signets) may chain.
+- Mana that is spent only on some spells pays for those spells and nothing
+  else, never for abilities ("or activate an ability of ..." is left out). A
+  restriction or an "activate only if" the tool cannot read leaves that
+  ability out.
+- "Choose a colour" as a card enters (Utopia Sprawl) names the colour the
+  deck's mana costs ask for most. A land given a basic land type (Urborg,
+  Prismatic Omen) gains its mana only: things that count the type do not see
+  it. Doublers that add mana "of any type that land produced" (Zendikar
+  Resurgent) or make "twice as much" (Mana Reflection) may give a land that
+  taps for one of two colours one of each, not two of the one it made.
+  "Exotic Orchard" style mana takes opponents' lands to make every colour.
+- Mana Vault, Grim Monolith and Basalt Monolith are never untapped: paying to
+  untap them costs at least the mana they make. Multikicker is paid once:
+  Everflowing Chalice is always cast for {2}, with one charge counter.
 - The discard-to-seven step ignores "no maximum hand size".
+- Opponents never act, so they keep a full hand of seven: "the greatest number
+  of cards a player discarded" (Windfall) is at least seven. "Target opponent
+  draws" is read as each opponent drawing.
+- A trigger on "one or more" things entering or dying fires once for each of
+  them, not once for each batch.
+- Class enchantments stay at level 1: the text of higher levels is not read.
+- Triggers on cycling a card ("when you cycle it") are not modelled, and a
+  castable spell with plain cycling is always cast, never cycled.
+- Scry, surveil and digging follow the simple rules under "How it decides
+  things", not a search for the best order.
 - Boards with more than 512 combinations of choice sources (many Gilded Lotus
   style rocks at once) fall back to a partial search.
 - Triggers on something the tool does not track (a creature becoming
   tapped, a spell being countered, "whenever you roll a die") are not modelled.
-  Nor are triggers and anthems that pick creatures by colour or as "historic".
+  Nor are triggers and anthems that pick creatures as "historic".
 - Activated abilities whose cost is not mana, `{T}`, `{X}`, life, a loyalty
-  change, or sacrificing the card itself or returning it to hand (discarding,
-  removing counters, sacrificing other permanents) are not modelled. A land or
-  artifact that "becomes a creature" never attacks. A card is sacrificed to its
-  own ability only to win or to fetch lands, never to draw (Mind Stone).
-- Cost reducers that grow ("for each"), count only the first spell each turn,
-  or take off coloured mana are not modelled, and nor are taxes ("cost {1}
-  more").
-- "You may pay ... If you do" and other optional costs, effects a player may
-  avoid ("unless that player sacrifices a permanent"), modal entering effects
-  (all read modes are applied), "the life lost this way", coin flips, dice,
-  emblems, Sagas' chapters and the minus X of a planeswalker are not modelled.
+  change, removing counters from the card, or sacrificing the card itself or
+  returning it to hand (discarding, sacrificing other permanents) are not
+  modelled. A land or
+  artifact that "becomes a creature" never attacks. A mana rock is sacrificed to
+  its own ability for cards only once the hand holds no spell it could cast, not
+  when a draw would be worth more than the mana.
+- Cost reducers that grow ("for each") or take off coloured mana are not
+  modelled, and nor are taxes ("cost {1} more"). Alternative costs ("you may
+  sacrifice four Eldrazi Spawn rather than pay this spell's mana cost") are
+  not modelled.
+- Copies are capped at 64 for one spell: copies of the spell, and copies of
+  triggers, each. Ulalek copies the other Ulalek triggers waiting too, so with
+  Echoes of Eternity and the mana to pay each time the copies double without
+  end, as they would in a real game. "Copy target instant or sorcery spell"
+  (Twincast, Mirrorpool's second ability) is not modelled, nor are token
+  replacements other than doubling (Chatterfang). A token copy of a plain
+  token copies its power, types and keywords.
+- Counters a player gets (energy, experience) are not changed by counter
+  replacements. Toughness counts only for evolve and for bonuses that lower
+  it (Skullclamp), since nothing damages your creatures; a token whose
+  toughness is not known (made by a Tier 3 script) is compared by power alone.
+- Opponents' graveyards are not kept, so "from a graveyard" returns from
+  yours. A return names what it may take; a restriction other than "with mana
+  value N or less" ("with power 2 or less") is noted and not checked.
+  Abilities and triggers of cards in the graveyard (Reassembling Skeleton,
+  Bloodghast) and "exile all graveyards" are not modelled, nor are flashback
+  costs other than mana and life ("sacrifice three creatures"). An unearthed
+  creature is exiled at the next end step, but not if it leaves another way
+  first.
+- A tutor finds the best card of the card types it names; other restrictions
+  ("with mana value 7 or greater", "a colorless creature card") are noted and
+  not checked. A search for a land type other than the basic ones (Maze's
+  End's Gate) is not modelled.
+- Optional costs other than mana, discarding or sacrificing ("you may exile
+  ... If you do"), effects a player may
+  avoid ("unless that player sacrifices a permanent"), "the life lost this
+  way", coin flips, dice, emblems, Sagas' chapters and the minus X of a
+  planeswalker are not modelled. Modes are chosen by fixed rules (see "Modal
+  spells"), not for the board: Black Market Connections uses every mode each
+  turn, its life loss too.
 - An amount "for each" something the tool cannot count ("for each other
   attacking Goblin", "for each card exiled with it") leaves that effect out,
   never at its printed number.
@@ -795,8 +1030,8 @@ Each folder under `src/goldfish/` holds one kind of logic, and each package's
 | `mana/` | Colours, costs, mana sources and the exact payment matcher |
 | `data/` | The Scryfall and Commander Spellbook bulk downloads and their cache |
 | `deck/` | Decklist parsing, deck site importers, legality, the deck model |
-| `cards/` | Turning a card's text into a model: lands, mana abilities, effects and their amounts and conditions, triggers, activated abilities, combat, static wins, roles, Tier 3 scripts |
-| `engine/` | The game: library and hand, land play, casting, resolution, the trigger queue, effects toward winning, finishers, abilities, zones, combat, the opponents and their turns, the kill clock, combo readiness, milestone tracking, the parallel runner |
+| `cards/` | Turning a card's text into a model: lands, mana abilities, mana from the board and mana given to others, cost reductions, effects (card flow included) and their amounts and conditions, modal choices, searches, triggers, activated abilities, combat, playing from other zones, cycling, copies and doubling, counters, the graveyard, text that only acts on opponents, static wins, roles, Tier 3 scripts |
+| `engine/` | The game: library and hand, land play, the mana pool, casting, resolution, card flow (draws, scry, digging, playing from other zones), cycling, the trigger queue, trigger and token doubling, copies and clones, counters, the graveyard, effects toward winning, finishers, abilities, zones, combat, the opponents and their turns, the kill clock, combo readiness, milestone tracking, the parallel runner |
 | `combos/` | Spellbook combos made into milestones, and their prerequisites read into requirements |
 | `brackets/` | The bracket criteria and the estimate: what the list says, speed, early infinite combos |
 | `check/` | The deck check: on track, diagnostics, experiments, findings |

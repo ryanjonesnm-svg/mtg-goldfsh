@@ -19,7 +19,7 @@ from goldfish.check.thresholds import (
     MEANINGFUL_PP,
 )
 from goldfish.check.variants import make_variant
-from goldfish.check.wording import CAVEATS
+from goldfish.check.wording import CAVEATS, coverage_caveat
 from goldfish.combos import MAX_COMBO_MILESTONES, combo_milestones
 from goldfish.config.milestones import Milestone
 from goldfish.config.settings import Settings
@@ -96,7 +96,7 @@ def run_check(
         "experiments": exp_rows,
         "experiment_games": n_exp if exp_rows else 0,
         "skipped_experiments": skipped,
-        "caveats": CAVEATS,
+        "caveats": [c for c in [coverage_caveat(report["static"]["text_read"])] if c] + CAVEATS,
         "heuristics": {
             "meaningful_pp": MEANINGFUL_PP,
             "colour_screw_watch_pct": COLOUR_SCREW_WATCH_PCT,

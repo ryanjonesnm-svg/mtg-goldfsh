@@ -96,7 +96,7 @@ def test_damage_life_and_token_effects(kc_index):
     drain = model(kc_index, "Drain Spell")
     assert [(e.kind, e.n) for e in drain.effects] == [("damage_each", 3), ("gain_life", 3)] and drain.tier == 2
     tokens = model(kc_index, "Token Maker").effects[0]
-    assert (tokens.kind, tokens.n, tokens.power, tokens.types) == ("tokens", 2, 1, frozenset({"soldier"}))
+    assert (tokens.kind, tokens.n, tokens.power, tokens.types) == ("tokens", 2, 1, frozenset({"soldier", "white", "monocolored"}))
     pinger = model(kc_index, "Upkeep Pinger").triggers[0]
     assert (pinger.event, pinger.whose, pinger.effects[0].kind) == ("upkeep", "you", "damage_each")
 

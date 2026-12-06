@@ -187,8 +187,9 @@ def test_storm_and_colour_bonuses_are_read(wr_index):
     assert [e.kind for e in tendrils.effects] == ["damage_one", "gain_life"] and "storm" in tendrils.behaviour
     shot = model(wr_index, "Shot Spell")  # damage to any target, but storm: a way to win, not removal held back
     assert shot.role != "removal" and [e.kind for e in shot.effects] == ["damage_one"]
-    lord = model(wr_index, "Dark Lord")  # "black" is a colour, not a creature type
-    assert not lord.boosts and any("not read" in n for n in lord.notes)
+    lord = model(wr_index, "Dark Lord")  # "black" is a colour, matched against the creatures' colours
+    (bonus,) = lord.boosts
+    assert bonus.subtypes == frozenset({"black"}) and "other black creatures you control get +1/+1" in lord.behaviour
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +338,7 @@ def test_storm_copies_count_the_spells_cast_before_it(wr_index):
     lands(g, deck, 1)
     g.hand = [cid]
     g.casts_this_turn = 2  # two spells already cast this turn
-    assert g.cast(cid, 0, False)
+    assert g.cast(cid, 0)
     assert sum(40 - o.life for o in g.opponents) == 6 and g.life == 46  # the spell and two copies
 
 
@@ -371,12 +372,12 @@ def test_approach_goes_seventh_from_the_top_then_wins(wr_index):
     cid = deck.cid("Approach Spell")
     lands(g, deck, 1)
     g.hand = [cid]
-    assert g.cast(cid, 0, False)
+    assert g.cast(cid, 0)
     assert g.library[-7] == cid and cid not in g.graveyard and g.life == 47 and not g.kill_turn
     g.library.remove(cid)
     g.hand = [cid]
     next_turn(g)
-    assert g.cast(cid, 0, False)
+    assert g.cast(cid, 0)
     assert g.kill_turn and g.kill_how == KILL_ALT_WIN
 
 

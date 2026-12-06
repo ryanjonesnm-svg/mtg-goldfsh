@@ -6,11 +6,15 @@ that can produce them, and enough units are left over for the generic part.
 
 Sources that offer a choice of several units (Gilded Lotus: three of one
 colour) or that need an input (Signets: {1}, {T}: Add {W}{U}) are enumerated.
-For filters with an input of 1 the search requires at least one unit from a
-non filter source to be spent on filter inputs. That is exactly the condition
-for an activation order to exist: with b >= 1 such units and k filters,
-activating filters in order of how many of their own outputs are spent on
-other inputs always leaves an available unit for the next one."""
+An input of 1 is paid from units left over after the pips are matched, so
+the search checks that the activations can be ordered: it needs one leftover
+unit from a non filter source (with that, activating filters in order of how
+many of their own outputs are left over always leaves a unit for the next
+one), and when the first matching leaves none, it tries again with each such
+unit kept out of the matching. A coloured input (a filter land's {R/W}) and
+each mana of a larger input (Cabal Coffers' {2}) are matched like pips, to
+units from non filter sources or floating mana, so here those inputs are
+never paid with another filter's output."""
 
 from __future__ import annotations
 
@@ -25,6 +29,10 @@ MAX_COMBOS = 512
 
 _CAST_CACHE: dict = {}
 _CACHE_LIMIT = 500_000
+
+
+BASE_ONLY = 1 << 12  # marks a pip that is a filter's input: only non filter units may pay it
+ANY = 63  # any unit, coloured or colourless
 
 
 @dataclass(slots=True)
@@ -94,8 +102,9 @@ def _match(pips, units, order, excluded=-1):
 
     def augment(pi, seen):
         pm = pips[pi]
+        base_only = pm & BASE_ONLY
         for ui in order:
-            if ui == excluded or seen[ui] or not (units[ui].mask & pm):
+            if ui == excluded or seen[ui] or not (units[ui].mask & pm) or (base_only and not units[ui].base):
                 continue
             seen[ui] = True
             if owner[ui] == -1 or augment(owner[ui], seen):
@@ -127,7 +136,7 @@ def _combos(sources, complex_idx):
         return
     combos = list(product(*lists))
     # Fewest filter activations first, so we never pay into a filter needlessly.
-    combos.sort(key=lambda cb: sum(1 for o in cb if o is not None and o.input > 0))
+    combos.sort(key=lambda cb: sum(1 for o in cb if o is not None and o.paid_in > 0))
     yield from combos
 
 
@@ -147,24 +156,29 @@ def _search(cost: Cost, reduction: int, sources, floating, want_plan: bool):
     for combo in _combos(sources, complex_idx):
         units = list(base_units)
         inputs = 0
+        input_pips: list[int] = []
         activated = {}
         for src, opt in zip(complex_idx, combo):
             if opt is None:
                 continue
             activated[src] = opt
-            inputs += opt.input
+            input_pips.extend(p | BASE_ONLY for p in opt.input_pips)
+            if opt.input > 1:  # Cabal Coffers' {2}: paid like pips, by non filter units
+                input_pips.extend([ANY | BASE_ONLY] * opt.input)
+            else:
+                inputs += opt.input
             for m in opt.units:
-                units.append(Unit(m, src, opt.input == 0, sources[src].sacrifice))
+                units.append(Unit(m, src, opt.paid_in == 0, sources[src].sacrifice))
         order = _unit_order(units)
         for variant in twobrid_variants:
-            pips = list(cost.pips)
+            pips = list(cost.pips) + input_pips
             gen = generic + inputs
             for as_pip, mask in zip(variant, cost.twobrid):
                 if as_pip:
                     pips.append(mask)
                 else:
                     gen += 2
-            pips.sort(key=lambda m: m.bit_count())
+            pips.sort(key=lambda m: (m & ~BASE_ONLY).bit_count())
             if len(pips) + gen > len(units):
                 continue
             owner = _match(pips, units, order)
@@ -241,7 +255,7 @@ def apply_plan(plan: Plan, sources: list[ManaProfile], floating: list[int]):
         else:
             spent_float.add(-1 - o)
     # A filter that was activated is tapped even if all its outputs went to inputs.
-    touched.update(src for src, opt in plan.activated.items() if opt.input > 0)
+    touched.update(src for src, opt in plan.activated.items() if opt.paid_in > 0)
     new_floating = [m for j, m in enumerate(floating) if j not in spent_float]
     for i, u in enumerate(plan.units):
         if u.origin >= 0 and u.origin in touched and i not in used:

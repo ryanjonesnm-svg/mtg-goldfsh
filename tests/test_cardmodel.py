@@ -21,7 +21,7 @@ def test_basics_and_duals():
     assert model("Seachrome Coast").lands[0].etb == ("max_other_lands", 2)
     farm = model("Irrigated Farmland")
     assert farm.lands[0].etb == ("tapped",)
-    assert any("cycling" in n for n in farm.notes), "ignored text must be reported"
+    assert farm.cycling is not None and "cycling {2}" in farm.behaviour.lower()  # read, so not in the notes
 
 
 def test_bounce_and_fetch():
@@ -60,7 +60,8 @@ def test_spells():
     assert cul.role == roles.LAND_RAMP and e.n == 1 and e.n_hand == 1 and e.tapped and e.land.basic_only
     arena = model("Phyrexian Arena")
     assert arena.role == roles.CARD_DRAW and not arena.effects
-    assert [(t.event, t.whose, [(e.kind, e.n) for e in t.effects]) for t in arena.triggers] == [("upkeep", "you", [("draw", 1)])]
+    assert [(t.event, t.whose, [(e.kind, e.n) for e in t.effects]) for t in arena.triggers] == [
+        ("upkeep", "you", [("draw", 1), ("lose_life", 1)])]
     bs = model("Brainstorm")
     assert [(e.kind, e.n) for e in bs.effects] == [("draw", 3), ("to_top", 2)]
     assert model("Exploration").effects[0].kind == "extra_land_drops"

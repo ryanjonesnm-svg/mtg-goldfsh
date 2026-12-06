@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from goldfish.cards import roles
-from goldfish.cards.effect_model import BUILD_KINDS, KILL_KINDS, CostReduction
+from goldfish.cards.board_mana import BoardMana, ManaBonus, ManaGrant, SacOutlet
+from goldfish.cards.effect_model import BUILD_KINDS, CHOSEN_TYPE, KILL_KINDS, CostReduction, Effect
 from goldfish.cards.model import Activated, Boost, CardModel, Trigger
 from goldfish.config.milestones import BATTLEFIELD_TYPES
 from goldfish.config.settings import Settings
@@ -15,10 +16,11 @@ from goldfish.data.scryfall import normalise_name
 from goldfish.deck.model import Deck
 from goldfish.engine.combo_ready import PreparedCombo, prepare_combo
 from goldfish.engine.constants import MISSING_CID, PRIO_DRAW, PRIO_FREE_RAMP, PRIO_PLAN, PRIO_RAMP, PRIO_REST, ROLE_INDEX
-from goldfish.mana.colours import WUBRG
+from goldfish.mana.colours import COLOUR_BITS, WUBRG, B, G, R, U, W
+from goldfish.mana.sources import ManaOption, make_profile
 
 # Abilities worth mana after combat: they win, build toward winning, or draw.
-USEFUL_KINDS = KILL_KINDS | BUILD_KINDS | {"draw", "treasure", "land_search"}
+USEFUL_KINDS = KILL_KINDS | BUILD_KINDS | {"draw", "treasure", "land_search", "dig", "impulse", "scry", "surveil"}
 
 
 @dataclass
@@ -61,11 +63,120 @@ class Prepared:
     draw_win: list[bool]
     finisher: list[bool]
     x_finisher: list[bool]  # a finisher whose X is the kill: cast with the most X
+    x_sink: list[bool]  # an X that does something else (draws, counters): cast last, with the most X
+    etb_counters_rule: list[str]  # enters with X +1/+1 counters: the rule for X
+    play_from: list[frozenset[str]]  # playing cards from the top of the library or the graveyard (goldfish.cards.play_from)
+    any_play_from: bool
+    cycling: list  # (cost, kind) or None: cycling and landcycling from hand (goldfish.cards.cycling)
+    trigger_doublers: list  # TriggerDoubler tuples (goldfish.cards.doubling)
+    token_doublers: list  # TokenDoubler tuples
+    any_trigger_doublers: bool
+    any_token_doublers: bool
+    counter_replacements: list  # CounterReplacement tuples (goldfish.cards.counters)
+    entry_counters: list  # EntryCounters tuples
+    riot_grants: list  # RiotGrant tuples
+    riot: list[bool]  # the card has riot
+    etb_named: list  # (kind, how many) of other counters each card enters with
+    grave_target: list  # a spell that only returns a card from the graveyard: its regrow Effect (cast only with a target)
+    reanimates: bool  # something in the deck returns cards from the graveyard to the battlefield
+    grave_cast: list  # GraveCast or None: cast from the graveyard (goldfish.cards.graveyard)
+    grave_abilities: list  # GraveAbility tuples: unearth, embalm, eternalize, encore
+    any_grave_cast: bool
+    any_grave_abilities: bool
+    any_counter_replacements: bool
+    any_entry_counters: bool
+    any_riot_grants: bool
+    clone: list  # Clone or None (goldfish.cards.copies)
+    any_cycling: bool
     devotion: list[dict[int, int]]  # colour bit -> mana symbols of that colour in its cost
     storm: list[bool]  # copied once for each spell cast before it this turn
     reducers: list[tuple[CostReduction, ...]]  # cost reductions a card gives while on the battlefield
     any_reducer: bool
     chosen_type: str | None  # "choose a creature type" as a card enters: the deck's most common creature type
+    # mana worked out from the board (goldfish.engine.mana_pool)
+    board_mana: list[tuple[BoardMana, ...]]  # a nonland card's own (a land's are on its face)
+    mana_grants: list[tuple[ManaGrant, ...]]
+    sac_outlets: list[tuple[SacOutlet, ...]]  # mana for sacrificing a token (Ashnod's Altar)
+    hand_mana: list  # a ManaProfile for each card exiled from your hand for mana (Simian Spirit Guide), else None
+    any_hand_mana: bool
+    imprint_mana: list[bool]  # Chrome Mox
+    self_reduction: list  # SelfReduction or None: its own spell costs less (The Great Henge)
+    clamp: list[bool]  # an Equipment that kills a small creature for a "dies" trigger (Skullclamp)
+    any_clamp: bool
+    discard_land: list[bool]  # Mox Diamond
+    mana_bonuses: list[tuple[ManaBonus, ...]]  # the chosen colour already filled in
+    no_untap: list[bool]
+    alt_pay: list[str]  # delve, convoke or improvise (goldfish.engine.alt_costs)
+    affinity: list[str]  # the type "affinity for" counts
+    enchant_land: list[frozenset[str] | None]
+    dynamic_mana: bool  # any of the above in the deck: the pool is worked out from the board
+    spend_limited: bool  # some mana in the deck pays only for some spells
+    chosen_colour: int  # "choose a color" as a card enters: the colour the deck's costs ask for most
+    colour_rank: tuple[int, ...]  # the deck's colours, the one its costs ask for most first
+
+
+def _every_effect(c: CardModel):
+    """A card's effects: as it resolves or enters, in its triggers and in its abilities."""
+    yield from c.effects
+    for t in c.triggers:
+        yield from t.effects
+    for a in c.activated:
+        yield from a.effects
+
+
+def _grave_target(c: CardModel) -> Effect | None:
+    """A spell whose effects all return cards from the graveyard (Reanimate,
+    Regrowth), or a reanimation Aura (Animate Dead): the return, so it is
+    cast only with a card to return."""
+    aura = next((e for e in c.effects if e.kind == "regrow" and e.scope == "attach"), None)
+    if aura is not None:
+        return aura
+    if c.permanent or not c.effects or any(e.kind != "regrow" for e in c.effects):
+        return None
+    return c.effects[0]
+
+
+def _clamp(c: CardModel) -> bool:
+    """Skullclamp: an Equipment whose bonus lowers toughness, with a trigger
+    when the creature it is on dies."""
+    return (any(b.scope == "equipped" and b.toughness < 0 and b.equip is not None for b in c.boosts)
+            and any(t.event == "dies" and t.source == "equipped" for t in c.triggers))
+
+
+def chosen_colour(deck: Deck) -> int:
+    """The colour a player names for "choose a color" (Utopia Sprawl): the one
+    the most coloured mana symbols in the deck's costs ask for."""
+    return colour_rank(deck)[0]
+
+
+def colour_rank(deck: Deck) -> tuple[int, ...]:
+    """The deck's colours, the one its costs ask for most first (all five
+    for a colourless deck)."""
+    counts = dict.fromkeys(COLOUR_BITS, 0)
+    for name, qty in deck.counts.items():
+        cid = deck.cid(name)
+        c = deck.cards[cid] if cid is not None else None
+        if c is None or c.cost is None:
+            continue
+        for pip in c.cost.pips:
+            if pip in counts:
+                counts[pip] += qty
+    allowed = [b for b in COLOUR_BITS if b & (deck.identity or WUBRG)]
+    return tuple(sorted(allowed, key=lambda b: (-counts[b], b))) or (COLOUR_BITS[-1],)
+
+
+COLOUR_WORDS = ((W, "white"), (U, "blue"), (B, "black"), (R, "red"), (G, "green"))
+
+
+def colour_words(c: CardModel) -> frozenset[str]:
+    """A card's colours as words for matching ("whenever you cast a colorless
+    spell", "a multicolored spell"). Lands have none."""
+    if c.is_land:
+        return frozenset()
+    words = {w for bit, w in COLOUR_WORDS if c.colours & bit}
+    n = len(words)
+    words.add("colorless" if n == 0 else "monocolored" if n == 1 else "multicolored")
+    return frozenset(words)
 
 
 def chosen_creature_type(deck: Deck) -> str | None:
@@ -88,6 +199,10 @@ def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, miss
     'all_on_battlefield' can never complete."""
     cards = deck.cards
     ms_cids, combos, held, plan_cids = _milestone_lookups(deck, settings, missing_ok)
+    chosen = chosen_creature_type(deck)
+    colour = chosen_colour(deck)
+    faces_board = [b for c in cards for lf in c.lands for b in lf.board_mana]
+    board_all = faces_board + [b for c in cards for b in c.board_mana]
     return Prepared(
         deck=deck,
         slots=np.asarray(slots if slots is not None else deck.library, dtype=np.int32),
@@ -100,7 +215,8 @@ def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, miss
         needed_colours=deck.identity or WUBRG,
         role_idx=[ROLE_INDEX.get(c.role, ROLE_INDEX[roles.OTHER]) for c in cards],
         commanders=frozenset(deck.commanders),
-        kinds=[c.types | c.subtypes | frozenset("kw:" + k for k in c.keywords) for c in cards],
+        kinds=[c.types | c.subtypes | frozenset("kw:" + k for k in c.keywords) | colour_words(c)
+               | (frozenset({chosen}) if c.is_chosen_type and chosen else frozenset()) for c in cards],
         power=[(c.body.power or 0) if c.body else 0 for c in cards],
         power_rule=[c.body.power_rule if c.body else "" for c in cards],
         haste=[bool(c.body and c.body.haste) for c in cards],
@@ -111,9 +227,9 @@ def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, miss
         lifelink=[bool(c.body and c.body.lifelink) for c in cards],
         etb_counters=[c.body.etb_counters if c.body else 0 for c in cards],
         poisonous=[c.body.poisonous if c.body else 0 for c in cards],
-        boosts=[c.boosts for c in cards],
+        boosts=[_named_type(c.boosts, chosen) for c in cards],
         grants_haste=[c.grants_haste for c in cards],
-        listeners=_listeners(cards),
+        listeners=_listeners(cards, chosen),
         cast_self=[tuple(t for t in c.triggers if t.event == "cast" and t.source == "self") for c in cards],
         abilities=[tuple(a for a in c.activated if a.loyalty is None and not _pump_only(a) and a.kinds & USEFUL_KINDS)
                    for c in cards],
@@ -123,20 +239,81 @@ def prepare(deck: Deck, settings: Settings, slots: list[int] | None = None, miss
         draw_win=[c.draw_win for c in cards],
         finisher=[c.finisher for c in cards],
         x_finisher=[c.finisher and not any(e.kind == "pump" for e in c.effects) for c in cards],
+        x_sink=[c.x_sink for c in cards],
+        etb_counters_rule=[c.body.etb_counters_rule if c.body else "" for c in cards],
+        play_from=[c.play_from for c in cards],
+        any_play_from=any(c.play_from for c in cards),
+        cycling=[c.cycling for c in cards],
+        any_cycling=any(c.cycling is not None for c in cards),
+        trigger_doublers=[c.trigger_doublers for c in cards],
+        token_doublers=[c.token_doublers for c in cards],
+        any_trigger_doublers=any(c.trigger_doublers for c in cards),
+        any_token_doublers=any(c.token_doublers for c in cards),
+        counter_replacements=[c.counter_replacements for c in cards],
+        entry_counters=[c.entry_counters for c in cards],
+        riot_grants=[c.riot_grants for c in cards],
+        riot=["riot" in c.keywords for c in cards],
+        etb_named=[c.etb_named for c in cards],
+        grave_target=[_grave_target(c) for c in cards],
+        grave_cast=[c.grave_cast for c in cards],
+        grave_abilities=[c.grave_abilities for c in cards],
+        any_grave_cast=any(c.grave_cast is not None for c in cards),
+        any_grave_abilities=any(c.grave_abilities for c in cards),
+        reanimates=any(e.kind == "regrow" and e.dest == "battlefield" for c in cards for e in _every_effect(c)),
+        any_counter_replacements=any(c.counter_replacements for c in cards),
+        any_entry_counters=any(c.entry_counters for c in cards),
+        any_riot_grants=any(c.riot_grants for c in cards),
+        clone=[c.clone for c in cards],
         devotion=[_devotion(c) for c in cards],
         storm=[not c.permanent and "storm" in c.keywords and bool(c.effects) for c in cards],
         reducers=[c.cost_reductions for c in cards],
         any_reducer=any(c.cost_reductions for c in cards),
-        chosen_type=chosen_creature_type(deck),
+        chosen_type=chosen,
+        board_mana=[() if c.is_land else c.board_mana for c in cards],
+        mana_grants=[c.mana_grants for c in cards],
+        sac_outlets=[c.sac_outlets for c in cards],
+        hand_mana=[make_profile([ManaOption(0, c.hand_mana)], sacrifice=True) if c.hand_mana else None for c in cards],
+        any_hand_mana=any(c.hand_mana for c in cards),
+        imprint_mana=[c.imprint_mana for c in cards],
+        self_reduction=[c.self_reduction for c in cards],
+        clamp=[_clamp(c) for c in cards],
+        any_clamp=any(_clamp(c) for c in cards),
+        discard_land=[c.discard_land for c in cards],
+        mana_bonuses=[tuple(replace(b, units=(colour,), chosen_colour=False) if b.chosen_colour else b for b in c.mana_bonuses)
+                      for c in cards],
+        no_untap=[c.no_untap for c in cards],
+        alt_pay=[c.alt_pay for c in cards],
+        affinity=[c.affinity for c in cards],
+        enchant_land=[c.enchant_land for c in cards],
+        dynamic_mana=bool(board_all) or any(c.mana_grants or c.mana_bonuses or c.sac_outlets for c in cards),
+        spend_limited=any(b.spend is not None for b in board_all),
+        chosen_colour=colour,
+        colour_rank=colour_rank(deck),
     )
 
 
-def _listeners(cards: list[CardModel]) -> dict[str, dict[int, tuple[Trigger, ...]]]:
+def _named_type(boosts: tuple[Boost, ...], chosen: str | None) -> tuple[Boost, ...]:
+    """Bonuses for "the chosen type", made a bonus for the deck's most common creature type."""
+    out = []
+    for b in boosts:
+        if CHOSEN_TYPE in b.subtypes:
+            if chosen is None:
+                continue
+            b = replace(b, subtypes=frozenset({chosen}))
+        out.append(b)
+    return tuple(out)
+
+
+def _listeners(cards: list[CardModel], chosen: str | None) -> dict[str, dict[int, tuple[Trigger, ...]]]:
     out: dict[str, dict[int, tuple[Trigger, ...]]] = {}
     for cid, c in enumerate(cards):
         for t in c.triggers:
             if t.event == "cast" and t.source == "self":
                 continue
+            if CHOSEN_TYPE in t.requires:  # "of the chosen type": the deck's most common creature type
+                if chosen is None:
+                    continue
+                t = replace(t, requires=(t.requires - {CHOSEN_TYPE}) | {chosen})
             per_card = out.setdefault(t.event, {})
             per_card[cid] = per_card.get(cid, ()) + (t,)
     return out

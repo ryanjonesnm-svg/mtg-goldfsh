@@ -6,16 +6,24 @@ import numpy as np
 
 from goldfish.config.settings import Settings
 from goldfish.engine.abilities import Abilities
+from goldfish.engine.alt_costs import AltCosts
+from goldfish.engine.card_flow import CardFlow
 from goldfish.engine.casting import Casting
 from goldfish.engine.combat import Combat
 from goldfish.engine.combo_ready import ComboReadiness
 from goldfish.engine.conditions import Conditions
+from goldfish.engine.copies import Copies
+from goldfish.engine.counters import Counters
+from goldfish.engine.cycling import Cycling
+from goldfish.engine.doubling import Doubling
 from goldfish.engine.events import Events
 from goldfish.engine.finishers import Finishers
+from goldfish.engine.graveyard import Graveyard
 from goldfish.engine.kill_clock import KillClock
 from goldfish.engine.kill_effects import KillEffects
 from goldfish.engine.lands import LandPlay
 from goldfish.engine.library import LibraryAndHand
+from goldfish.engine.mana_pool import ManaPool
 from goldfish.engine.milestone_tracking import MilestoneTracking
 from goldfish.engine.mulligan import MulliganPolicy
 from goldfish.engine.opponent_turns import OpponentTurns
@@ -28,7 +36,7 @@ from goldfish.engine.zones import Zones
 from goldfish.mana.payment import potential_mana
 
 
-class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, Conditions, Finishers, Abilities, Zones, Combat,
+class Game(LibraryAndHand, LandPlay, ManaPool, AltCosts, Casting, CardFlow, Resolution, Events, KillEffects, Conditions, Finishers, Abilities, Zones, Combat, Cycling, Copies, Doubling, Counters, Graveyard,
            KillClock, OpponentTurns, MilestoneTracking, ComboReadiness, TurnDiagnostics, ScriptApi):
     """A single goldfish game.
 
@@ -70,6 +78,15 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
         self.command_zone: list[int] = list(prep.deck.commanders)
         self.graveyard: list[int] = []
         self.exile: list[int] = []
+        self.playable: dict[int, tuple[int, bool]] = {}  # exiled cards you may play: (last turn, spells only)
+        self.optional_paid = False  # the last optional cost ("you may pay {1}. if you do") was paid
+        self.casting: int | None = None  # the spell being cast, while the abilities its casting triggered resolve
+        self.stack_copies = 0  # copies of that spell made so far (goldfish.engine.copies)
+        self.ability_copies = 0  # copies of triggered abilities made for it so far
+        self.exile_after: int | None = None  # a spell cast from the graveyard that is exiled as it resolves (flashback)
+        self.leave_at_end: list = []  # (token, "sacrifice" or "exile") at the beginning of the next end step
+        self.board_capped = False  # the battlefield reached BOARD_CAP, so tokens went unmade
+        self.combat_done = False
         self.floating: list[int] = []
         self.reductions = []
         self.extra_script_drops = 0
@@ -81,6 +98,7 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
         self.first_seen: dict[int, int] = {c: 1 for c in self.command_zone}
         self.first_cast: dict[int, int] = {}
         self.casts_this_turn = 0
+        self.cast_types_this_turn: set[str] = set()
         self.spent_this_turn = 0
         self.land_drops_left = 0
         self.temp_boosts = []  # (Boost, holder) until end of turn
@@ -114,8 +132,11 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
         self._record_game(out, g)
 
     def _untap_step(self) -> None:
+        self.combat_done = False
+        no_untap = self.prep.no_untap
         for perm in self.battlefield:
-            perm.tapped = False
+            if not (perm.cid >= 0 and no_untap[perm.cid]):  # Mana Vault stays tapped
+                perm.tapped = False
             perm.sick = False
         self.floating = []
         self.temp_boosts = []
@@ -136,13 +157,16 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
         self.land_played = False
         self.spent_this_turn = 0
         self.casts_this_turn = 0
+        self.cast_types_this_turn = set()
         self._fire("main", you=True)
         choice = self.choose_land()
+        if choice is None and self._landcycle():
+            choice = self.choose_land()
         if choice is not None:
             self.play_land(*choice)
             self.land_drops_left -= 1
             self.land_played = True
-        sources, _ = self.pool()
+        sources, _ = self.pool(fodder=False)
         mana_now = potential_mana(sources, self.floating)
         col = self.turn - 1
         out["mana"][g, col] = mana_now
@@ -154,13 +178,18 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
             out["stall"][g, col] = self._stall_reason()
 
     def _second_main_step(self) -> None:
+        """Spells drawn or exiled in combat are cast here; then abilities with the mana left."""
+        self.combat_done = True
         if not self.kill_turn:
             self._fire("main2", you=True)
+            self.main_phase()
             self._activate_abilities()
+            self._cycle_spares()
 
     def _end_step(self) -> None:
         if not self.kill_turn:
             self._fire("end", you=True)
+            self._leave_at_end()
 
     def _record_turn(self, out: dict, g: int) -> None:
         col = self.turn - 1
@@ -182,6 +211,7 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
                 break
             self.discard(pick)
         self.temp_boosts = []
+        self._expire_playable()
 
     def _record_hand(self, out: dict, g: int) -> None:
         row = out["hand_roles"][g, self.turn - 1]
@@ -198,3 +228,4 @@ class Game(LibraryAndHand, LandPlay, Casting, Resolution, Events, KillEffects, C
             cast[cid] = turn
         out["kill"][g] = self.kill_turn
         out["kill_how"][g] = self.kill_how
+        out["board_capped"][g] = self.board_capped

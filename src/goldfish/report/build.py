@@ -9,6 +9,7 @@ import numpy as np
 from goldfish import __version__
 from goldfish.config.settings import Settings
 from goldfish.deck.model import Deck
+from goldfish.engine.constants import BOARD_CAP
 from goldfish.engine.mulligan import MulliganPolicy
 from goldfish.mana.colours import letters_of
 from goldfish.report.kill_clock import COMBAT_POLICY, kill_clock_summary
@@ -25,7 +26,9 @@ CAST_POLICY = (
     "then other ramp (cheapest first), then draw and tutors, then everything else (biggest first). "
     "A rock is cast before a plan card when the plan card stays castable afterwards. "
     "Rituals only when they enable another spell. Removal and interaction are held; damage aimed only at players "
-    "is cast like any other spell. An Aura waits for a creature to go on."
+    "is cast like any other spell. An Aura waits for a creature to go on. "
+    "\"Choose one\" takes the mode most useful in a goldfish: toward a win, then cards, then mana and the board. "
+    "Altars sacrifice tokens only, and they and Spirit Guides pay only when a spell needs their mana."
 )
 SCRYFALL_CREDIT = "Card data from Scryfall (scryfall.com). Not produced by or endorsed by Scryfall or Wizards of the Coast."
 
@@ -76,6 +79,7 @@ def summarise(res: dict, settings: Settings, policy: MulliganPolicy) -> dict:
         "flood_pct": round(100 * float(res["flooded"].mean()), 2),
         "screw_pct": round(100 * float(res["screwed"].mean()), 2),
         "kill_clock": kill_clock_summary(res, settings),
+        "board_limit": board_limit(res),
         "definitions": {
             "mana_available": "most mana producible at the start of the main phase, after the turn's first land drop",
             "colour_screw": "at the start of the main phase, holding a spell whose total cost is affordable but whose coloured pips cannot all be paid (exact matching)",
@@ -83,6 +87,27 @@ def summarise(res: dict, settings: Settings, policy: MulliganPolicy) -> dict:
             "screw": f"on turn {settings.screw_turn}, {settings.screw_max_lands} or fewer lands on the battlefield after the land drop",
             "percentiles": "over all games; 'never' means the percentile falls among games that never reached the milestone within the horizon",
         },
+    }
+
+
+def board_limit(res: dict) -> dict:
+    """How many games reached BOARD_CAP permanents (no more tokens were made
+    in them), and the first few of them, numbered from 0."""
+    capped = np.flatnonzero(res["board_capped"])
+    return {"limit": BOARD_CAP, "games": int(len(capped)), "examples": [int(g) for g in capped[:10]]}
+
+
+def board_limit_warning(limit: dict, seed: int | None) -> dict | None:
+    """The warning for games that reached the board limit, if any did."""
+    if not limit["games"]:
+        return None
+    games = ", ".join(str(g) for g in limit["examples"]) + (" and more" if limit["games"] > len(limit["examples"]) else "")
+    one = limit["games"] == 1
+    return {
+        "kind": "board limit",
+        "message": (f"{limit['games']} game{'' if one else 's'} reached {limit['limit']} permanents on the battlefield, the most a "
+                    f"game keeps; no more tokens were made in {'it' if one else 'them'}, so a board that kept growing is "
+                    f"understated there. Game{'' if one else 's'} {games} (numbered from 0, seed {seed})."),
     }
 
 
@@ -145,4 +170,7 @@ def build_report(deck: Deck, settings: Settings, policy: MulliganPolicy, res: di
     if res is not None:
         report["settings"] = settings_block(settings, policy, seed, iterations)
         report["sim"] = summarise(res, settings, policy)
+        warning = board_limit_warning(report["sim"]["board_limit"], seed)
+        if warning is not None:
+            report["warnings"].append(warning)
     return report

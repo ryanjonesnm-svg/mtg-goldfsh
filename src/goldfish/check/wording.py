@@ -18,6 +18,17 @@ ROLE_LABEL = {
     roles.UNCASTABLE: "uncastable", roles.UNMATCHED: "unmatched placeholders",
 }
 
+def coverage_caveat(tr: dict) -> str | None:
+    """A caveat when some of the deck's card text is not modelled, or None."""
+    left = tr["partial"] + tr["none"]
+    if not left:
+        return None
+    named = ", ".join(tr["none_names"][:8]) + (" and others" if len(tr["none_names"]) > 8 else "")
+    return (f"{left} of {tr['cards']} non-basic cards are not fully modelled: {tr['none']} have their text ignored and are cast "
+            f"as generic stand-ins" + (f" ({named})" if named else "") + f", and {tr['partial']} are read in part. Results lean "
+            "on those stand-ins; the card fidelity section says what each card leaves out.")
+
+
 CAVEATS = [
     "A goldfish has no opponent. Removal, counterspells and other interaction are held and never cast, so the check can "
     "show what they cost your plan (stuck cards, slower milestones) but never what they are worth in a real game.",

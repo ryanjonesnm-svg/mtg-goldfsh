@@ -44,6 +44,6 @@ class MilestoneTracking:
                 n += want in ("artifact", "token", "treasure")
             elif p.cid < 0:
                 n += want in p.kinds
-            elif want in self.cards[p.cid].types or (want == "land" and p.is_land):
+            elif want in self.cards[p.cid].types or (want == "land" and p.is_land) or (want == "token" and p.token):
                 n += 1
         return n

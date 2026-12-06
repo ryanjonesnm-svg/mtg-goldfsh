@@ -10,7 +10,8 @@ from goldfish.report.turns import percentile_turn
 COMBAT_POLICY = (
     "After the main phase, every creature that can attack does: untapped, no summoning sickness unless it has haste, "
     "not a defender. Nobody blocks. Each attacker hits the opponent closest to losing to its damage (life, poison, or "
-    "21 commander damage). Equipment is attached before combat with mana left over from casting. All combat damage is "
+    "21 commander damage). Equipment is attached before combat with mana left over from casting (Skullclamp only to a "
+    "token it kills, for the cards). All combat damage is "
     "dealt at once, then the triggers it sets off. Team pumps and X spells that kill are held for the turn they knock "
     "an opponent out."
 )

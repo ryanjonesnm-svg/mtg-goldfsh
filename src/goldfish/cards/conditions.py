@@ -36,7 +36,14 @@ CONDITION_RES = (
     (re.compile(rf"^there are {N} or more card types among permanents you control and/or cards in your graveyard$"),
      "card_types_among"),
     (re.compile(r"^you control a land of each basic land type and a creature of each color$"), "coalition"),
+    (re.compile(r"^cardname is untapped$"), "untapped"),
+    (re.compile(r"^you control no (?P<what>[a-z]+(?: or [a-z]+)*)$"), "control_none"),  # Ophiomancer's "no snakes"
+    # "you control an artifact", "you control a swamp": one or more
+    (re.compile(r"^you control (?P<n>a|an) (?P<what>[a-z]+(?: or (?:an? )?[a-z]+)*)$"), "control"),  # "a swamp or a mountain"
 )
+# "you control an Urza's Mine and an Urza's Power-Plant": one of each type
+# (a possessive before the type is part of its name, which every one shares).
+BOTH_RE = re.compile(r"^you control an? (?:[a-z]+'s )?(?P<a>[a-z\-]+) and an? (?:[a-z]+'s )?(?P<b>[a-z\-]+)$")
 
 
 def read_condition(text: str, line: str = "") -> Condition | None:
@@ -46,6 +53,8 @@ def read_condition(text: str, line: str = "") -> Condition | None:
     one = _one(text, line)
     if one is not None:
         return one
+    if m := BOTH_RE.match(text):
+        return Condition("control", 1, frozenset({singular(m["a"])}), also=(Condition("control", 1, frozenset({singular(m["b"])})),))
     parts = [p for p in re.split(r",? and (?=there |your |you )|, (?=there |your |you )", text) if p]
     if len(parts) < 2:
         return None
@@ -65,7 +74,7 @@ def _one(text: str, line: str) -> Condition | None:
         if n is None:
             return None
         what = groups.get("what") or ""
-        words = frozenset(singular(w) for w in re.split(r" or |\s+", what.strip()) if w)
+        words = frozenset(singular(w) for w in re.split(r" or |\s+", what.strip()) if w and w not in ("a", "an"))
         if kind == "devotion_library":
             dm = re.search(r"where x is your devotion to (white|blue|black|red|green)", line)
             if not dm:
