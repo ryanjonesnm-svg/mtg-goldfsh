@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, looksLikeUrl } from "./api";
-import type { DeckIn, DeckSummary, PasteNeeded, SiteRow, Status } from "./types";
+import { GoalPicker } from "./GoalPicker";
+import type { DeckIn, DeckSummary, Goal, PasteNeeded, SiteRow, Status } from "./types";
 import { Badge, ErrorNote } from "./ui";
 
 interface Props {
@@ -13,6 +14,11 @@ interface Props {
   /** "1" to "5", "unsure", or "" when not picked yet. */
   bracketChoice: string;
   onPickBracket: (choice: string) => void;
+  /** What the player wants to find out, or "" when not picked yet. */
+  goalChoice: Goal | "";
+  onPickGoal: (goal: Goal) => void;
+  aimBracket: number | null;
+  onAimBracket: (bracket: number | null) => void;
 }
 
 /** The player's bracket (required), with what the list alone says about it. */
@@ -71,7 +77,8 @@ function BracketPicker({ deck, status, choice, onPick }: { deck: DeckSummary; st
   );
 }
 
-export function DeckStep({ deckIn, deck, cardsReady, onLoad, onNext, status, bracketChoice, onPickBracket }: Props) {
+export function DeckStep({ deckIn, deck, cardsReady, onLoad, onNext, status, bracketChoice, onPickBracket, goalChoice, onPickGoal, aimBracket,
+  onAimBracket }: Props) {
   const [url, setUrl] = useState("");
   const [text, setText] = useState(deckIn.text);
   const [name, setName] = useState(deckIn.name);
@@ -255,9 +262,15 @@ export function DeckStep({ deckIn, deck, cardsReady, onLoad, onNext, status, bra
             </details>
           )}
           {status && <BracketPicker deck={deck} status={status} choice={bracketChoice} onPick={onPickBracket} />}
+          {status && <GoalPicker choice={goalChoice} onPick={onPickGoal} aim={aimBracket} onAim={onAimBracket} names={status.bracket_names} />}
           <div className="row">
-            <button className="btn primary" onClick={onNext} disabled={bracketChoice === ""}>Next: your strategy</button>
-            {bracketChoice === "" && <span className="muted">Pick a bracket, or Not sure, to go on.</span>}
+            <button className="btn primary" onClick={onNext} disabled={bracketChoice === "" || goalChoice === ""}>Next: your strategy</button>
+            {(bracketChoice === "" || goalChoice === "") && (
+              <span className="muted">
+                {bracketChoice === "" && goalChoice === "" ? "Pick a bracket (or Not sure) and what you want to find out, to go on."
+                  : bracketChoice === "" ? "Pick a bracket, or Not sure, to go on." : "Pick what you want to find out, to go on."}
+              </span>
+            )}
           </div>
         </section>
       )}

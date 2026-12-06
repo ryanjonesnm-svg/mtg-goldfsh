@@ -8,10 +8,11 @@ import time
 from pathlib import Path
 
 from goldfish import engine
-from goldfish.check.run import run_check
+from goldfish.advice import check_and_advise, render_advice_text
 from goldfish.check.text import render_check_text
 from goldfish.cli.loading import (
     apply_bar_args,
+    apply_goal_args,
     apply_land_range,
     apply_targets,
     card_index,
@@ -84,6 +85,7 @@ def cmd_sim(args) -> int:
 def cmd_check(args) -> int:
     settings = settings_from_args(args)
     apply_bar_args(settings, args.bracket, args.on_track)
+    apply_goal_args(settings, args.goal, args.aim_bracket)
     apply_land_range(settings, args.lands)
     index = card_index(args)
     try:
@@ -96,13 +98,15 @@ def cmd_check(args) -> int:
     settings.validate()
     started = time.time()
     combos, combos_note = combo_index(args.cache_dir, args.offline)
-    report = run_check(deck, settings, index, args.workers, print_progress, experiments=not args.no_experiments,
-                       combos=combos, combos_note=combos_note)
+    report = check_and_advise(deck, settings, index, args.workers, print_progress, experiments=not args.no_experiments,
+                              combos=combos, combos_note=combos_note)
     if sys.stderr.isatty():
         print(file=sys.stderr)
     report["settings"]["elapsed_seconds"] = round(time.time() - started, 2)
     for w in report["warnings"]:
         print(f"[{w['kind']}] {w['message']}")
+    print(render_advice_text(report["advice"]))
+    print()
     print(render_check_text(report))
     print(f"\n(checked in {time.time() - started:.1f}s)", file=sys.stderr)
     write_output(args.json, json.dumps(report, indent=2))

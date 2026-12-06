@@ -38,6 +38,8 @@ class SettingsIn(BaseModel):
     milestones: list[MilestoneIn] = Field(default_factory=list, max_length=12)
     keep_lands: list[tuple[int, int]] | None = None
     land_range: tuple[int, int] | None = None  # the land count the player wants (low, high); land advice stays inside it
+    goal: Literal["assess", "lower", "consistency", "power"] = "assess"  # what the player wants to find out (goldfish.advice)
+    goal_bracket: int | None = Field(None, ge=1, le=5)  # lower to this bracket, or improve within it; None lets the advice pick
 
 
 class ImportIn(BaseModel):

@@ -79,6 +79,7 @@ It logs to `app.log` in the data folder (see [Uninstalling](#uninstalling)).
 ```
 uv run goldfish cards                       # download Scryfall and Commander Spellbook data once (about 26 and 35 MB)
 uv run goldfish check examples/azorius_arbiter.txt --config examples/azorius_arbiter.yaml
+uv run goldfish check examples/azorius_arbiter.txt --config examples/azorius_arbiter.yaml --goal lower --aim-bracket 3
 uv run goldfish sim examples/azorius_arbiter.txt --config examples/azorius_arbiter.yaml --html out/report.html
 ```
 
@@ -86,7 +87,9 @@ All the commands and their options are under [Commands](#commands).
 
 10,000 games take a few seconds: games run in parallel worker processes, and
 because every game has its own seed the result does not depend on the split. A
-full deck check, with its experiments, takes about 10 seconds. Each worker
+full deck check, with its experiments, takes about 10 seconds; asking how to
+lower its power, make it more consistent or raise its power also measures cards
+one at a time, which can take a minute or two at 10,000 games. Each worker
 ends as soon as the run that started it does, so stopping a run (Ctrl+C, or
 closing the window) leaves nothing running.
 
@@ -127,7 +130,7 @@ clears uv's own download cache; uv itself is removed the way it was installed
 | `goldfish static DECK` | Static report, no simulation: curve, pips, sources per colour, types, roles, card fidelity table. |
 | `goldfish sim DECK` | Simulate and report. |
 | `goldfish compare DECK_A DECK_B` | Simulate both with paired shuffles and report the differences with 95% intervals. |
-| `goldfish check DECK` | The deck check: is the deck on track for its target turns, and if not, why. `DECK` can be a file or a deck link. |
+| `goldfish check DECK` | The deck check: is the deck on track for its target turns, and if not, why, with advice for what you want to find out (`--goal`). `DECK` can be a file or a deck link. |
 | `goldfish serve` | Start the app and open it in your browser. |
 
 Common options: `--config FILE`, `--commander NAME` (repeat for partners),
@@ -142,7 +145,13 @@ bar; leave it out if you are not sure, see [The deck check](#the-deck-check)),
 `--on-track PCT` (sets the bar by hand and overrides the bracket),
 `--lands N` or `--lands LOW-HIGH` (the land count you want, for example
 `--lands 36-38`: the check then suggests no land count outside it unless a
-milestone is off track) and `--no-experiments`. `--offline` also stops the check from downloading combo
+milestone is off track), `--goal assess|lower|consistency|power` (what you
+want to find out, see [Your goal](#your-goal-where-the-deck-is-at-lower-it-more-consistency-or-more-power); assess
+is the default), `--aim-bracket 1-5` (with lower, the bracket to bring the deck
+down to; with consistency, the bracket to stay within; with power, the bracket
+to stay within or go up to) and `--no-experiments` (also
+skips the advice's own measurements, leaving its bracket rules and lists).
+`--offline` also stops the check from downloading combo
 data: with none cached, it says that combos were not checked.
 `serve` takes `--port` (default 8765), `--host` (default 127.0.0.1, this computer
 only), `--no-browser`, `--offline`, `--scripts DIR` and `--workers`.
@@ -214,6 +223,8 @@ iterations: 10000
 seed: 1337
 game: multiplayer            # or two_player; then on_the_play: true/false
 bracket: 3                   # your Commander bracket 1 to 5; leave it out if not sure
+goal: lower                  # deck check: assess (the default), lower, consistency or power
+goal_bracket: 2              # lower: the bracket to bring it down to; consistency: the one to stay within; power: within or up to
 scripts_dir: ../card_scripts # Tier 3 scripts, relative to this file
 land_count: 36-38            # deck check: the lands you want to run (or one number, 37)
 
@@ -320,6 +331,9 @@ Definitions, also printed in every report:
 
 `goldfish check` and the app's report answer one question: does the deck do what
 you built it to do by the turns you set, and if not, what is holding it back.
+Its answer is then read for what you want to find out: where the deck is at,
+how to lower its power level, how to make it more consistent, or how to raise
+its power level (see [Your goal](#your-goal-where-the-deck-is-at-lower-it-more-consistency-or-more-power)).
 
 1. **On track or not.** Each milestone with a target turn is on track when
    enough games reach it by that turn. How many depends on the deck's
@@ -502,6 +516,105 @@ What it cannot see, also printed with every estimate:
 - With no combo data (offline with nothing cached, or the download failed) the
   check says two-card combos were not checked.
 
+## Your goal: where the deck is at, lower it, more consistency or more power
+
+Before the check runs, the app asks what you want to find out (`--goal` on the
+command line, `goal` in the config). The answer comes first in the report,
+built on the check's own numbers. Every recommendation says what it rests on:
+Wizards' bracket rules, a measurement (the changed list played over the same
+shuffles as yours, game for game, with a 95% interval), the deck check's
+findings, or a suggestion the tool did not play.
+
+Every goal starts from the same scorecard: the bracket the deck plays like,
+how soon it wins (the turn half its games are won by, and the share won within
+each bracket's turns), how many milestones are on track, mulligans, screw,
+flood, colour screw and turns where nothing was cast.
+
+**Where the deck is at** (`assess`) adds the check's problems and warnings,
+what is already working, and a pointer when the deck plays above or below the
+bracket you picked. It plays nothing beyond the check itself.
+
+**Lower its power level** (`lower`) aims for a bracket: the one you choose,
+else the one you picked when the deck plays above it, else one below the
+bracket it plays like.
+
+1. The cuts the bracket rules require: Game Changers past the bracket's limit
+   (in bracket 3, the ones measured to speed the deck most go), mass land
+   denial in brackets 1 to 3, extra-turn cards in bracket 1, and one piece of
+   each two-card infinite combo in brackets 1 and 2 (the piece in the most
+   such combos, else the one measured to speed the deck most). The commander is
+   never cut: a rule it breaks itself is reported as something no cut can fix.
+2. Up to 12 cards are each cut alone and measured: Game Changers, combo pieces,
+   then the cards in hand by turn 3 most often in the games the deck wins
+   soonest (that ranking only picks what to measure). A cut card's slot gets a
+   plain stand-in of the same job: a 2 mana rock for ramp, a draw two for card
+   draw, a basic land for a land, a blank spell of the same mana value for
+   anything else. So each result is the most that cut can slow the deck; a
+   weaker real card in its place slows it less.
+3. The cut list: the required cuts, plus the cards measured to slow the deck
+   most until the speed looks 3 points under the target bracket's limit, all
+   played together over the same shuffles (up to 3 lists, 10 speed cuts). The
+   result is a measured bracket estimate of the cut deck, not a sum of the
+   single cuts. Your milestone cards are cut only when a rule requires it.
+
+When the deck already fits the bracket you aim for, the cards measured to speed
+it up most are listed instead.
+
+Consistency and power are separate questions with separate answers: a deck
+can hit its milestones in more games without winning sooner, and win sooner
+while missing them more often. Both stay inside a bracket: the one you choose,
+else the one you picked, else the one it plays like. If the deck already plays
+above it, the cuts that bracket's rules require come first.
+
+Both look for **cards that do nothing measurable**: up to 8 spells that sit in
+hand most often (drawn by the focus turn in at least 5% of games, not milestone
+cards, not held interaction, and only cards whose text the simulator reads in
+full) are each cut alone for a blank card of the same mana value. Up to 5 whose
+cut changed nothing are then swapped together and played again. A card is never
+judged by swapping it straight for a rock: in a goldfish, more ramp nearly
+always helps, so that would flag your finishers. Cards that sit in hand but are
+only partly read are listed, not judged.
+
+**Make it more consistent** (`consistency`) is judged by your milestones: the
+share of games that reach each one by its target turn (or its average turn when
+it has none), not how soon the deck wins.
+
+1. The check's findings that point to a change that tests well: lands, colours,
+   card draw and tutors. Interaction is left out: a goldfish only sees what it
+   costs, never what it is worth.
+2. The cards that do nothing, swapped together once for plain 2 mana rocks and
+   once for plain draw twos; the one that helps the milestones more is
+   recommended, and both results are shown.
+3. A caution when the deck is near or over the bracket's speed limit: a more
+   reliable deck also wins early more often.
+
+**Raise its power level** (`power`) is judged by how soon the deck wins: the
+average winning turn and the share of games won by the bracket's turn. You may
+aim above the bracket it plays like, as the bracket to go up to.
+
+1. The check's experiments (land count, colours, card draw, tutors) that bring
+   the average win at least 0.1 turns sooner, outside its 95% interval and
+   inside the land count you want. One that makes a milestone meaningfully less
+   reliable is shown as a trade-off. Swapping interaction for rocks is left
+   out, for the reason above.
+2. The cards that do nothing, swapped together for plain 2 mana rocks, judged
+   on how soon the deck wins.
+3. Room in the bracket, listed and not played: the Game Changers the bracket
+   still allows in your colours (the 15 most played, by EDHREC rank from
+   Scryfall), up to 8 two-card combos you are one card away from (bracket 3
+   and up, from Commander Spellbook, the most popular first; bracket 3 allows
+   them only when they are not ready early), and how close the deck's speed is
+   to the bracket's limit.
+4. A pointer to the consistency question when the check found a consistency
+   problem.
+
+A measured change counts when it is outside its 95% interval and at least 0.5
+points of games or 0.02 turns: a stand-in card is not alike in every tie the
+simulator breaks, so a few games differ even when a card does nothing. Single
+cards are measured over up to 4,000 games each, cut lists and packages over up
+to 10,000. These numbers, like the check's, are judgement calls; they are in
+`src/goldfish/advice/thresholds.py` and printed with the advice.
+
 ## The app
 
 `goldfish serve` runs a small local web server (FastAPI) on your own computer
@@ -511,9 +624,11 @@ requests addressed to any other host name. There are three steps:
 1. **Deck**: paste a list or a deck link, then pick the commander (and partner
    or background) if the list does not mark one. Unmatched names, legality
    problems and anything left out (sideboard, maybeboard) are shown here. Then
-   pick your Commander bracket, or Not sure (required to go on); the Game
-   Changers, mass land denial, extra turns and two-card infinite combos in the
-   list are shown as you pick.
+   pick your Commander bracket, or Not sure, and what you want to find out:
+   where the deck is at, how to lower its power level, how to make it more
+   consistent, or how to raise its power level, with the bracket to aim for
+   (both required to go on). The Game Changers, mass land denial, extra turns and two-card infinite
+   combos in the list are shown as you pick.
 2. **Strategy**: your milestones and their target turns (a turn such as 5, or
    a range such as 4-6), each marked as a step in the strategy or how the deck
    wins, the on-track bar (from your bracket; you can change it by hand), the
@@ -521,7 +636,9 @@ requests addressed to any other host name. There are three steps:
    table to change any card's
    role (for example, mark a card as removal so it is held, or as a payoff so
    it is cast early).
-3. **Report**: the bracket estimate and its reasons (with the speed table, the
+3. **Report**: the answer to what you asked (the scorecard, the
+   recommendations with what each rests on, the cut list or the cards measured
+   one at a time, and how it was worked out), then the bracket estimate and its reasons (with the speed table, the
    early infinite combo check, and each two-card combo with how often it was
    ready and which of its conditions were checked or assumed), the verdict,
    each milestone against its target, the kill clock, the findings, the land
@@ -1035,13 +1152,14 @@ Each folder under `src/goldfish/` holds one kind of logic, and each package's
 | `combos/` | Spellbook combos made into milestones, and their prerequisites read into requirements |
 | `brackets/` | The bracket criteria and the estimate: what the list says, speed, early infinite combos |
 | `check/` | The deck check: on track, diagnostics, experiments, findings |
+| `advice/` | The goal question: where the deck is at, lowering its power (rule cuts, speed cuts, the cut list), making it more consistent (judged by the milestones), raising its power (judged by win speed; room in the bracket) |
 | `compare/` | Paired comparison of two lists |
 | `report/` | Text, HTML and JSON reports, including the kill clock summary |
 | `cli/` | The `goldfish` command |
 | `server/` | The local web server behind `goldfish serve`, its routes and background data loading |
 
-The page's source is in `web/src/` (one component per file: deck, strategy,
-report, compare, data status, charts).
+The page's source is in `web/src/` (one component per file: deck, the goal
+question, strategy, report, the advice, compare, data status, charts).
 
 ## Notes for maintainers
 

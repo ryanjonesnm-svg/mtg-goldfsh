@@ -18,6 +18,29 @@ STARTING_LIFE = 40  # every player's, in Commander
 BRACKET_ON_TRACK_PCT = {1: 50.0, 2: 65.0, 3: 75.0, 4: 85.0, 5: 95.0}
 DEFAULT_ON_TRACK_PCT = 75.0  # with no bracket and no estimate (the deck check always makes one)
 
+# What the player wants from the deck check (goldfish.advice): to know where the
+# deck stands, to lower its power level, to make it more consistent, or to raise
+# its power level.
+GOALS = ("assess", "lower", "consistency", "power")
+GOAL_WORDS = {"assess": "assess", "where": "assess", "lower": "lower", "consistency": "consistency", "consistent": "consistency",
+              "power": "power"}
+SPLIT_GOAL_WORDS = ("raise", "higher")  # one goal once, now consistency or power
+
+
+def parse_goal(value) -> str:
+    """A goal from a config or request value: assess (the default), lower,
+    consistency or power."""
+    if value is None or value == "":
+        return "assess"
+    word = str(value).strip().lower()
+    if word in SPLIT_GOAL_WORDS:
+        raise ValueError(f"goal {value!r} is now two goals: consistency (hit your milestones more reliably) or power "
+                         "(win sooner, within or up to a bracket)")
+    goal = GOAL_WORDS.get(word)
+    if goal is None:
+        raise ValueError(f"goal must be one of {', '.join(GOALS)}, not {value!r}")
+    return goal
+
 
 def parse_bracket(value) -> int | None:
     """A Commander bracket from a config or request value: 1 to 5, or None for
@@ -52,6 +75,10 @@ class Settings:
     # The land count the player wants to stay within, (low, high) with low equal to high for one count. The deck
     # check then never suggests a land count outside it unless a milestone is off track; None means no preference.
     land_range: tuple[int, int] | None = None
+    goal: str = "assess"  # GOALS: what the player wants the check to tell them
+    # The bracket the advice aims for: lower to it, or improve the deck within it. None
+    # lets the advice pick (goldfish.advice.goals.target_bracket).
+    goal_bracket: int | None = None
     milestones: list[Milestone] = field(default_factory=list)
     milestones_are_default: bool = False
     role_overrides: dict[str, str] = field(default_factory=dict)
@@ -120,6 +147,10 @@ class Settings:
             raise ValueError(f"bracket must be a whole number from 1 to 5, not {self.bracket!r}")
         if not 1 <= self.on_track_pct <= 100:
             raise ValueError("the on-track bar must be between 1 and 100 percent of games")
+        if self.goal not in GOALS:
+            raise ValueError(f"goal must be one of {', '.join(GOALS)}, not {self.goal!r}")
+        if self.goal_bracket is not None and self.goal_bracket not in BRACKET_ON_TRACK_PCT:
+            raise ValueError(f"the bracket to aim for must be a whole number from 1 to 5, not {self.goal_bracket!r}")
         if self.land_range is not None and not 1 <= self.land_range[0] <= self.land_range[1] <= 99:
             raise ValueError(f"the land count you want must be from 1 to 99 lands, not {self.land_range_text}")
         ids = [m.id for m in self.milestones]

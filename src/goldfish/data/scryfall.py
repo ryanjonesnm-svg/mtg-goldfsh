@@ -21,7 +21,7 @@ BULK_INDEX_URL = "https://api.scryfall.com/bulk-data"
 REQUEST_GAP_SECONDS = 0.1
 
 # Bump when the compact record shape changes, to force a rebuild of the index.
-INDEX_VERSION = 6  # 5: power, toughness and keywords; 6: loyalty
+INDEX_VERSION = 7  # 5: power, toughness and keywords; 6: loyalty; 7: edhrec_rank
 
 RAW_NAME = "oracle-cards.raw"
 META_NAME = "oracle-cards.meta.json"
@@ -46,6 +46,7 @@ CARD_FIELDS = (
     "toughness",
     "keywords",
     "loyalty",
+    "edhrec_rank",  # how widely EDHREC sees a card played (1 is the most): orders lists of cards to add
 )
 FACE_FIELDS = ("name", "mana_cost", "type_line", "oracle_text", "colors", "power", "toughness", "loyalty")
 

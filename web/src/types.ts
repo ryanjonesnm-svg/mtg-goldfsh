@@ -22,6 +22,9 @@ export interface Milestone {
   url?: string;
 }
 
+/** What the player wants to find out: where the deck is at, how to lower its power level, how to make it more consistent, or how to raise its power level. */
+export type Goal = "assess" | "lower" | "consistency" | "power";
+
 export interface DeckIn {
   text: string;
   name: string;
@@ -41,6 +44,9 @@ export interface SettingsIn {
   on_track_pct: number | null;
   /** The land count the player wants, [low, high]; the check suggests nothing outside it unless a milestone is off track. */
   land_range: [number, number] | null;
+  goal: Goal;
+  /** Lower to this bracket, or improve within it (power may go up to it); null lets the advice pick. */
+  goal_bracket: number | null;
   milestones: Milestone[];
 }
 
@@ -392,7 +398,120 @@ export interface Report {
     land_count_wanted?: string | null;
   };
   check: CheckSection;
+  advice?: Advice;
   milestone_settings: Milestone[];
+}
+
+/** A paired measure from the advice: effect is +1 when the changed list is faster or more reliable, -1 slower, 0 inside its interval. */
+export interface AdviceMetric extends Metric {
+  effect: number;
+  id?: string;
+  targeted?: boolean;
+}
+
+export interface AdviceMeasures {
+  win_turn?: AdviceMetric;
+  win_by?: AdviceMetric;
+  early_combo?: AdviceMetric;
+  milestones: AdviceMetric[];
+}
+
+export interface Recommendation {
+  kind: "cut" | "swap" | "add" | "result" | "warning" | "info" | "keep";
+  title: string;
+  detail: string;
+  cards: string[];
+  /** rule, measured, check or not simulated */
+  basis: string;
+  basis_text: string;
+}
+
+export interface AdviceSwap {
+  card: string;
+  replaced_by: string;
+  measures: AdviceMeasures;
+  /** lower: why the card was picked to measure */
+  why_measured?: string;
+  milestone_card?: boolean;
+  /** lower: false when the card's text is only partly read, so only what the simulator models of it is measured */
+  fully_read?: boolean;
+  /** consistency and power: share of games it sat in hand uncast by the focus turn, and whether nothing got worse without it */
+  stuck_pct?: number;
+  dead_weight?: boolean;
+}
+
+export interface SpeedState {
+  turn: number | null;
+  win_by_pct: number | null;
+  early_pct: number | null;
+  over: string[];
+  limit_pct: number;
+}
+
+export interface Scorecard {
+  bracket: { estimate: number; name: string; stated: number | null; headline: string; reasons: string[] };
+  speed: {
+    measured: boolean;
+    won_pct?: number;
+    horizon?: number;
+    median_win_turn?: number | null;
+    fast_quarter_turn?: number | null;
+    speed_bracket?: number | null;
+    too_fast_pct?: number;
+    at_estimate?: { bracket: number; turn: number; pct: number; limit: number; too_fast: boolean; top_end: boolean } | null;
+  };
+  consistency: {
+    bar: number;
+    targeted: number;
+    on_track: number;
+    mulligan_pct: number;
+    screw_pct: number;
+    flood_pct: number;
+    screw_rule: string;
+    flood_rule: string;
+    colour_screw_pct: number;
+    stall_pct: number;
+    focus_turn: number;
+  };
+  lines: string[];
+}
+
+export interface Advice {
+  goal: Goal;
+  label: string;
+  question: string;
+  aim_bracket: number | null;
+  seed: number;
+  scorecard: Scorecard;
+  target_bracket: number;
+  target_name: string;
+  target_reason: string;
+  recommendations: Recommendation[];
+  method: string[];
+  measured?: boolean;
+  swaps?: AdviceSwap[];
+  swap_games?: number;
+  /** lower */
+  speed_turn?: number | null;
+  before?: SpeedState;
+  plan?: {
+    cuts: { card: string; why: string; rule: boolean; replaced_by: string; milestone_card: boolean }[];
+    games: number;
+    rounds: number;
+    after: SpeedState;
+    estimate: number;
+    estimate_name: string;
+    estimate_reasons: string[];
+    meets_target: boolean;
+    measures: AdviceMeasures;
+  } | null;
+  /** consistency and power: the cards that do nothing, swapped together (rocks, and for consistency also draw twos) */
+  packages?: { style: "rock" | "draw"; cards: string[]; replaced_by: string; replaced_by_words: string; games: number; measures: AdviceMeasures }[];
+  partly_read?: string[];
+  /** power: the deck check's experiments that bring the average win sooner */
+  faster?: { id: string; title: string; description: string; games: number; win_turn: AdviceMetric; trade_off: boolean }[];
+  game_changers?: { limit: number | null; have: number; room: number | null; options: string[] };
+  one_card_away?: { add: string; with: string; results: string[]; infinite: boolean; wins: boolean; game_changer: boolean; url: string }[];
 }
 
 export interface CompareResult {

@@ -24,7 +24,7 @@ Land and colour advice comes only from these experiments on the player's own
 deck, never from published formulas. A goldfish has no
 opponent, so interaction is only ever measured as a cost, never as a benefit.
 
-    run.py          run_check(): the whole check
+    run.py          run_check(): the whole check; run_check_parts() also keeps the base run for the advice
     on_track.py     on track per milestone, the focus turn and the verdict
     diagnostics.py  stalls, stuck cards and the hand by role
     experiments.py  designing and measuring the what-if experiments
@@ -35,9 +35,9 @@ opponent, so interaction is only ever measured as a cost, never as a benefit.
     wording.py      labels and caveats"""
 
 from goldfish.check.on_track import milestone_status, verdict
-from goldfish.check.run import Progress, run_check
+from goldfish.check.run import CheckRun, Progress, run_check, run_check_parts
 from goldfish.check.text import render_check_text
 from goldfish.check.variants import TEST_ROCK, experiment_card_model, make_variant
 
-__all__ = ["Progress", "TEST_ROCK", "experiment_card_model", "make_variant", "milestone_status", "render_check_text",
-           "run_check", "verdict"]
+__all__ = ["CheckRun", "Progress", "TEST_ROCK", "experiment_card_model", "make_variant", "milestone_status", "render_check_text",
+           "run_check", "run_check_parts", "verdict"]

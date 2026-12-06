@@ -45,21 +45,39 @@ def commander_alone_notes(milestones: list[Milestone], commander_names: list[str
     return out
 
 
-def speed(res: dict, milestones: list[Milestone]) -> dict:
-    """The first turn each game wins, by whichever comes first: a milestone
-    marked as a win (the player's, or a combo that wins) or the kill clock
-    (every opponent dead from damage, poison or an alternate win), and the
-    share of games that win within each bracket's turns."""
+def _win_turns(res: dict, milestones: list[Milestone]) -> tuple[np.ndarray, np.ndarray] | None:
+    """Per game, the first turn a milestone marked as a win was reached and the
+    kill clock's turn, NEVER where not; None when neither is measured."""
     ks = [k for k, m in enumerate(milestones) if m.win]
     kill = res.get("kill")
     if not ks and kill is None:
-        return {"measured": False, "win_milestones": [], "kill_clock": False, "rows": [], "bracket": None,
-                "too_fast_pct": TOO_FAST_PCT, "won_pct": 0.0, "first_by_kill_pct": 0.0}
+        return None
     n = len(res["milestones"])
     by_milestone = _first_turns(res, ks) if ks else np.full(n, NEVER, dtype=np.int32)
     by_kill = np.full(n, NEVER, dtype=np.int32)
     if kill is not None:
         by_kill[kill > 0] = kill[kill > 0]
+    return by_milestone, by_kill
+
+
+def first_win_turns(res: dict, milestones: list[Milestone]) -> np.ndarray | None:
+    """Per game, the first turn the deck wins by a marked win or the kill
+    clock (NEVER when it does not), or None when no win is measured."""
+    turns = _win_turns(res, milestones)
+    return None if turns is None else np.minimum(*turns)
+
+
+def speed(res: dict, milestones: list[Milestone]) -> dict:
+    """The first turn each game wins, by whichever comes first: a milestone
+    marked as a win (the player's, or a combo that wins) or the kill clock
+    (every opponent dead from damage, poison or an alternate win), and the
+    share of games that win within each bracket's turns."""
+    turns = _win_turns(res, milestones)
+    if turns is None:
+        return {"measured": False, "win_milestones": [], "kill_clock": False, "rows": [], "bracket": None,
+                "too_fast_pct": TOO_FAST_PCT, "won_pct": 0.0, "first_by_kill_pct": 0.0}
+    by_milestone, by_kill = turns
+    ks = [k for k, m in enumerate(milestones) if m.win]
     first = np.minimum(by_milestone, by_kill)
     won = first < NEVER
     rows = []
@@ -75,13 +93,20 @@ def speed(res: dict, milestones: list[Milestone]) -> dict:
     return {
         "measured": True,
         "win_milestones": [milestones[k].label for k in ks],
-        "kill_clock": kill is not None,
+        "kill_clock": res.get("kill") is not None,
         "rows": rows,
         "bracket": bracket,
         "too_fast_pct": TOO_FAST_PCT,
         "won_pct": round(100 * float(won.mean()), 1),
         "first_by_kill_pct": round(100 * float(first_by_kill.sum() / max(1, won.sum())), 1),
     }
+
+
+def early_combo_turns(res: dict, milestones: list[Milestone]) -> np.ndarray | None:
+    """Per game, the first turn a two-card infinite combo was ready (NEVER
+    when none was), or None when the deck has no infinite combo milestone."""
+    ks = [k for k, m in enumerate(milestones) if m.infinite]
+    return _first_turns(res, ks) if ks else None
 
 
 def early_infinite(res: dict, milestones: list[Milestone]) -> dict:

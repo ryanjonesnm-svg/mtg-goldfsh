@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 from goldfish.config.milestones import milestone_from_dict
-from goldfish.config.settings import Settings, parse_bracket
+from goldfish.config.settings import Settings, parse_bracket, parse_goal
 from goldfish.config.whole_range import parse_whole_range
 
 KNOWN_KEYS = {
@@ -16,6 +16,8 @@ KNOWN_KEYS = {
     "seed",
     "game",
     "bracket",
+    "goal",
+    "goal_bracket",
     "on_the_play",
     "mulligan",
     "thresholds",
@@ -41,6 +43,8 @@ def load_config(path: str | Path | None) -> Settings:
         s.seed = int(data["seed"])
     s.game = str(data.get("game", s.game))
     s.bracket = parse_bracket(data.get("bracket"))
+    s.goal = parse_goal(data.get("goal"))
+    s.goal_bracket = parse_bracket(data.get("goal_bracket"))
     s.on_the_play = bool(data.get("on_the_play", s.on_the_play))
     mull = data.get("mulligan") or {}
     if "keep_lands" in mull:

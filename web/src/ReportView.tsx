@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { CumulativeChart, StackedColumns, SweepChart, type SweepPoint } from "./charts";
+import { AdviceView } from "./AdviceView";
 import type { BracketEstimate, ComboRow, ExperimentRow, Finding, MilestoneStatus, Report } from "./types";
 import { Badge, ChartOrTable, ROLE_LABEL, TrackBadge, pct, signed } from "./ui";
 
@@ -549,6 +550,7 @@ export function ReportView({ report, onEdit }: { report: Report; onEdit: () => v
   const sev = ck.verdict.status === "on_track" ? "ok" : ck.verdict.status === "off_track" ? "problem" : "warning";
   return (
     <div className="stack">
+      {report.advice && <AdviceView advice={report.advice} />}
       <BracketPanel report={report} />
       <section className="panel">
         <div className="verdict">

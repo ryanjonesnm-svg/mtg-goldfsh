@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
@@ -24,12 +25,24 @@ from goldfish.combos import MAX_COMBO_MILESTONES, combo_milestones
 from goldfish.config.milestones import Milestone
 from goldfish.config.settings import Settings
 from goldfish.data.scryfall import CardIndex
-from goldfish.data.spellbook import ComboIndex
+from goldfish.data.spellbook import Combo, ComboIndex
 from goldfish.deck.model import Deck
 from goldfish.report.build import build_report
 
 Progress = Callable[[str, int, int], None]
 NOT_CHECKED = "Two-card combos were not checked: Commander Spellbook data was not available."
+
+
+@dataclass
+class CheckRun:
+    """A finished check and what it was built from, for the advice that follows
+    (goldfish.advice): the report, the base run's per game results, the
+    settings it ran with (combo milestones added) and the two-card combos found."""
+
+    report: dict
+    base: dict
+    settings: Settings
+    combos: list[Combo]
 
 
 def run_check(
@@ -45,7 +58,21 @@ def run_check(
     """Simulate the deck, estimate its bracket, judge it against its target
     turns, and run the what-if experiments. Returns the standard report with a
     "check" section added. settings must be complete (milestones, seed) and
-    validated; the caller's settings are not changed.
+    validated; the caller's settings are not changed."""
+    return run_check_parts(deck, settings, index, workers, progress, experiments, combos, combos_note).report
+
+
+def run_check_parts(
+    deck: Deck,
+    settings: Settings,
+    index: CardIndex,
+    workers: int | None = None,
+    progress: Progress | None = None,
+    experiments: bool = True,
+    combos: ComboIndex | None = None,
+    combos_note: str | None = None,
+) -> CheckRun:
+    """run_check, keeping what the advice needs alongside the report.
 
     Two-card combos found in `combos` (Commander Spellbook data) that win or
     are infinite are added as milestones, so the simulation measures how early
@@ -103,8 +130,8 @@ def run_check(
             "empty_hand_watch_pct": EMPTY_HAND_WATCH_PCT,
         },
     }
-    say("Done", 1, 1)
-    return report
+    say("Check done", 1, 1)
+    return CheckRun(report, base, settings, found)
 
 
 def _add_simulated_combos(rows: list[dict], auto: list[Milestone], milestones: list[Milestone], base: dict) -> None:

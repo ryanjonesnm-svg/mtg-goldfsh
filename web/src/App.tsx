@@ -5,7 +5,7 @@ import { DataNotice, dataDate } from "./DataStatus";
 import { DeckStep } from "./DeckStep";
 import { ReportView } from "./ReportView";
 import { StrategyStep } from "./StrategyStep";
-import type { DeckIn, DeckSummary, Job, Report, SettingsIn, Status } from "./types";
+import type { DeckIn, DeckSummary, Goal, Job, Report, SettingsIn, Status } from "./types";
 import { ErrorNote, Progress } from "./ui";
 
 type Step = "deck" | "strategy" | "report" | "compare";
@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS: SettingsIn = {
   bracket: null,
   on_track_pct: null,
   land_range: null,
+  goal: "assess",
+  goal_bracket: null,
   milestones: [],
 };
 
@@ -33,6 +35,8 @@ export function App() {
   const [settings, setSettings] = useState<SettingsIn>(DEFAULT_SETTINGS);
   // The bracket is required before the strategy step: "1" to "5", or "unsure". "" means not picked yet.
   const [bracketChoice, setBracketChoice] = useState("");
+  // What the player wants to find out is also required before the strategy step. "" means not picked yet.
+  const [goalChoice, setGoalChoice] = useState<Goal | "">("");
   const [report, setReport] = useState<Report | null>(null);
   const [job, setJob] = useState<Job<unknown> | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -82,6 +86,12 @@ export function App() {
     // a new bracket brings its own bar, so a bar set by hand is dropped
     setSettings((s) => ({ ...s, bracket: choice === "" || choice === "unsure" ? null : Number(choice), on_track_pct: null }));
   };
+
+  const pickGoal = (goal: Goal) => {
+    setGoalChoice(goal);
+    setSettings((s) => ({ ...s, goal, goal_bracket: goal === "assess" ? null : s.goal_bracket }));
+  };
+  const aimBracket = (goal_bracket: number | null) => setSettings((s) => ({ ...s, goal_bracket }));
 
   // The deck's bracket hints include two-card combos only once the combo data
   // has loaded; fetch them again when it arrives.
@@ -142,7 +152,7 @@ export function App() {
   const cardsReady = status?.cards === "ready" || (status?.cards === "refreshing" && status.card_count > 0);
   const steps: { id: Step; label: string; enabled: boolean }[] = [
     { id: "deck", label: "1. Deck", enabled: true },
-    { id: "strategy", label: "2. Strategy", enabled: !!deck && bracketChoice !== "" },
+    { id: "strategy", label: "2. Strategy", enabled: !!deck && bracketChoice !== "" && goalChoice !== "" },
     { id: "report", label: "3. Report", enabled: !!report },
     { id: "compare", label: "Compare", enabled: !!deck },
   ];
@@ -173,7 +183,8 @@ export function App() {
 
       {step === "deck" && (
         <DeckStep deckIn={deckIn} deck={deck} cardsReady={cardsReady} onLoad={loadDeck} onNext={() => setStep("strategy")}
-          status={status} bracketChoice={bracketChoice} onPickBracket={pickBracket} />
+          status={status} bracketChoice={bracketChoice} onPickBracket={pickBracket}
+          goalChoice={goalChoice} onPickGoal={pickGoal} aimBracket={settings.goal_bracket} onAimBracket={aimBracket} />
       )}
       {step === "strategy" && deck && status && (
         <>

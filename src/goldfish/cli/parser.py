@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from goldfish.config.settings import BRACKET_ON_TRACK_PCT
+from goldfish.config.settings import BRACKET_ON_TRACK_PCT, GOALS
 from goldfish.data.cache import default_cache_dir
 
 
@@ -60,7 +60,15 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--lands", metavar="N or LOW-HIGH",
                     help="the land count you want to stay within, e.g. 37 or 36-38: the check suggests no land count outside it "
                          "unless a milestone is off track")
-    ck.add_argument("--no-experiments", action="store_true", help="skip the what-if experiments (faster, but no land or colour advice)")
+    ck.add_argument("--goal", choices=GOALS, help="what you want to find out: assess (where the deck is at; the default), lower (how "
+                    "to lower its power level), consistency (how to hit your milestones more reliably) or power (how to win sooner)")
+    ck.add_argument("--aim-bracket", type=int, choices=sorted(BRACKET_ON_TRACK_PCT), metavar="N",
+                    help="with --goal lower, the bracket to bring the deck down to; with consistency, the bracket to stay within; "
+                         "with power, the bracket to stay within or go up to (default: lower aims one below where the deck plays, "
+                         "or at --bracket; consistency and power use --bracket, or the estimate)")
+    ck.add_argument("--no-experiments", action="store_true",
+                    help="skip the what-if experiments and the advice's measurements (faster, but no land or colour advice, and "
+                         "the advice keeps to the bracket rules and lists)")
 
     sv = sub.add_parser("serve", help="start the app in your browser")
     sv.add_argument("--port", type=int, default=8765)

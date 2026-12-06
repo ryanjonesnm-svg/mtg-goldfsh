@@ -7,6 +7,7 @@ import dataclasses
 import numpy as np
 
 from goldfish import engine
+from goldfish.brackets.speed import first_win_turns
 from goldfish.cards import roles
 from goldfish.cards.build import build_card_model
 from goldfish.cards.model import CardModel
@@ -60,7 +61,7 @@ def _protected(deck: Deck, settings: Settings) -> set[int]:
     return keep
 
 
-def _demand(deck: Deck) -> dict[int, float]:
+def colour_demand(deck: Deck) -> dict[int, float]:
     """Pips per source, by colour, over the deck's colour identity (higher means more needed)."""
     st = static_stats(deck)
     out = {}
@@ -100,7 +101,7 @@ def _land_cuts(deck: Deck, slots, protected: set[int], demand: dict[int, float])
     return lands
 
 
-def _basic(index: CardIndex, deck: Deck, bit: int) -> CardModel | None:
+def basic_land(index: CardIndex, deck: Deck, bit: int) -> CardModel | None:
     cid = deck.cid(BASIC_FOR[bit])
     if cid is not None:
         return deck.cards[cid]
@@ -122,11 +123,11 @@ def design_experiments(deck: Deck, settings: Settings, index: CardIndex, base: d
     skipped: list[str] = []
     slots = deck.library
     protected = _protected(deck, settings)
-    demand = _demand(deck)
+    demand = colour_demand(deck)
     filler = _filler(deck, slots, protected)
     land_cuts = _land_cuts(deck, slots, protected, demand)
     top_colour = max(demand, key=lambda b: demand[b])
-    add_land = _basic(index, deck, top_colour)
+    add_land = basic_land(index, deck, top_colour)
     spell = experiment_card_model(TEST_SPELL, deck.identity)
     rock = experiment_card_model(TEST_ROCK, deck.identity)
 
@@ -170,7 +171,7 @@ def design_experiments(deck: Deck, settings: Settings, index: CardIndex, base: d
                     basics_out = [cid] * min(2, sum(1 for s in slots if s == cid))
                     if basics_out:
                         break
-            target = _basic(index, deck, want)
+            target = basic_land(index, deck, want)
             if basics_out and target is not None:
                 exps.append(Experiment("colour_swap", "colours", f"Swap {len(basics_out)} {deck.cards[basics_out[0]].name} for {target.name}",
                                        basics_out, [target] * len(basics_out),
@@ -217,6 +218,11 @@ def _deck_metrics(ra: dict, rb: dict, settings: Settings, focus: int) -> list[di
         ("stalls", paired_metric(f"turns with nothing cast, T1 to T{focus}", (ra["stall"][:, :focus] > 0).sum(axis=1), (rb["stall"][:, :focus] > 0).sum(axis=1), True, "turns", 1, 2)),
         ("spent", paired_metric("mana spent over the horizon", ra["spent"].sum(axis=1), rb["spent"].sum(axis=1), True, "mana", 1, 1)),
     ]
+    fa, fb = first_win_turns(ra, settings.milestones), first_win_turns(rb, settings.milestones)
+    if fa is not None:
+        last = settings.horizon + 1  # no win within the horizon counts as the turn after it
+        rows.append(("win_turn", paired_metric(f"average winning turn (no win counts as T{last})", np.minimum(fa, last),
+                                               np.minimum(fb, last), True, "turns", 1, 2)))
     out = []
     for key, m in rows:
         m["key"] = key

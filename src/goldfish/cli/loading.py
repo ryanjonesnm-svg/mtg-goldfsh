@@ -45,6 +45,14 @@ def apply_bar_args(settings: Settings, bracket: int | None, on_track: float | No
         settings.on_track_override = on_track
 
 
+def apply_goal_args(settings: Settings, goal: str | None, aim: int | None) -> None:
+    """--goal and --aim-bracket, over the config's goal and goal_bracket."""
+    if goal is not None:
+        settings.goal = goal
+    if aim is not None:
+        settings.goal_bracket = aim
+
+
 def apply_land_range(settings: Settings, text: str | None) -> None:
     """--lands 37 or --lands 36-38, over the config's land_count."""
     if text is not None:

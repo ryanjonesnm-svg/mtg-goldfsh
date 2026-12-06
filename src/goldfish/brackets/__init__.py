@@ -40,7 +40,7 @@ from goldfish.brackets.card_text import extra_turns, mass_land_denial
 from goldfish.brackets.content import content, make_reason
 from goldfish.brackets.criteria import BRACKET_NAMES, MIN_TURNS
 from goldfish.brackets.estimate import estimate
-from goldfish.brackets.speed import commander_alone_notes, early_infinite, speed
+from goldfish.brackets.speed import NEVER, commander_alone_notes, early_combo_turns, early_infinite, first_win_turns, speed
 
-__all__ = ["BRACKET_NAMES", "MIN_TURNS", "commander_alone_notes", "content", "early_infinite", "estimate", "extra_turns",
-           "make_reason", "mass_land_denial", "speed"]
+__all__ = ["BRACKET_NAMES", "MIN_TURNS", "NEVER", "commander_alone_notes", "content", "early_combo_turns", "early_infinite",
+           "estimate", "extra_turns", "first_win_turns", "make_reason", "mass_land_denial", "speed"]

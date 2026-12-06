@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { GOAL_LABEL } from "./GoalPicker";
 import type { DeckIn, DeckSummary, Milestone, MilestoneType, SettingsIn } from "./types";
 import { ErrorNote, ROLE_LABEL } from "./ui";
 import { formatWholeRange, parseWholeRange } from "./wholeRange";
@@ -260,6 +261,13 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
           Bracket: {settings.bracket !== null ? `${settings.bracket} (${bracketNames[String(settings.bracket)] ?? ""})` : "not sure, so the check judges the deck against the bracket it estimates"}.{" "}
           <button className="linkish" onClick={onChangeBracket}>Change</button>
         </p>
+        <p>
+          You want to find out: {GOAL_LABEL[settings.goal].toLowerCase()}
+          {settings.goal !== "assess" && (settings.goal_bracket !== null
+            ? ` (${settings.goal === "lower" ? "down to" : settings.goal === "power" ? "within or up to" : "within"} bracket ${settings.goal_bracket})`
+            : " (the advice picks the bracket)")}.{" "}
+          <button className="linkish" onClick={onChangeBracket}>Change</button>
+        </p>
         <div className="row" style={{ alignItems: "flex-end" }}>
           <label>
             On track means reached in
@@ -351,7 +359,10 @@ export function StrategyStep({ deck, deckIn, settings, setSettings, onOverride, 
         <button className="btn primary" onClick={onRun} disabled={running || problems.length > 0 || settings.milestones.length === 0}>
           {running ? "Checking..." : "Check my deck"}
         </button>
-        <span className="muted">Runs your list plus a few what-if variants over the same shuffles; usually 5 to 30 seconds.</span>
+        <span className="muted">
+          Runs your list plus a few what-if variants over the same shuffles; usually 5 to 30 seconds.
+          {settings.goal !== "assess" && " The advice also measures cards one at a time, so allow up to a couple of minutes."}
+        </span>
       </div>
     </div>
   );

@@ -26,6 +26,13 @@ TEST_SPELL = _test_record("Test card: 3 mana spell", "Sorcery", "{3}", "", 3)
 TEST_DRAW = _test_record("Test card: draw two", "Sorcery", "{3}", "Draw two cards.", 3)
 
 
+def plain_spell(mana_value: float) -> dict:
+    """A test card with no text costing the same generic mana: what a card's
+    slot is worth with nothing in it."""
+    mv = max(0, int(round(mana_value)))
+    return _test_record(f"Test card: plain {mv} mana spell", "Sorcery", f"{{{mv}}}", "", mv)
+
+
 def experiment_card_model(rec: dict, identity: int) -> CardModel:
     m = build_card_model(rec, identity)
     m.notes = list(m.notes) + ["test card used only in what-if experiments"]

@@ -163,3 +163,16 @@ def test_requests_for_other_hosts_are_refused(index):
     with TestClient(app) as c:
         assert c.get("/api/status").status_code == 400
         assert c.get("/api/status", headers={"host": "127.0.0.1:8765"}).status_code == 200
+
+
+def test_check_job_answers_the_goal_question(client):
+    ms = [{"id": "four", "label": "Four mana", "type": "mana_available", "amount": 4, "target_turn": 4}]
+    body = {"deck": {"text": DECK}, "settings": {"iterations": 200, "seed": 6, "milestones": ms, "goal": "power", "goal_bracket": 2},
+            "experiments": False}
+    done = wait(client, client.post("/api/check", json=body).json())
+    assert done["state"] == "done", done.get("error")
+    a = done["result"]["advice"]
+    assert a["goal"] == "power" and a["target_bracket"] == 2 and a["target_reason"] == "the bracket you aimed for"
+    assert a["scorecard"]["lines"] and a["method"]
+    bad = {**body, "settings": {**body["settings"], "goal": "raise"}}
+    assert client.post("/api/check", json=bad).status_code == 422

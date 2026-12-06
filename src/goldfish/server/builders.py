@@ -35,6 +35,8 @@ def settings_from(s: SettingsIn, deck: Deck) -> Settings:
         bracket=s.bracket,
         on_track_override=s.on_track_pct,
         land_range=tuple(s.land_range) if s.land_range else None,
+        goal=s.goal,
+        goal_bracket=s.goal_bracket,
     )
     out.milestones = [milestone_from_dict(m.model_dump()) for m in s.milestones]
     if not out.milestones:

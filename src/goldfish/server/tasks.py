@@ -7,8 +7,8 @@ from __future__ import annotations
 import time
 
 from goldfish import engine
+from goldfish.advice import check_and_advise
 from goldfish.check.on_track import milestone_status
-from goldfish.check.run import run_check
 from goldfish.compare.paired import align, compare_results
 from goldfish.config.settings import Settings
 from goldfish.data.scryfall import CardIndex
@@ -26,8 +26,8 @@ def check_job(job: Job, state: AppState, deck: Deck, settings: Settings, index: 
         job.progress(f"Downloading Commander Spellbook combo data for the first time (about {SPELLBOOK_MB} MB)", 0, 1)
     combo_index, combos_note = state.combos.get(wait=COMBO_WAIT_SECONDS)
     job.progress("Starting", 0, 1)
-    report = run_check(deck, settings, index, state.workers, job.progress, experiments=experiments,
-                       combos=combo_index, combos_note=combos_note)
+    report = check_and_advise(deck, settings, index, state.workers, job.progress, experiments=experiments,
+                              combos=combo_index, combos_note=combos_note)
     report["settings"]["elapsed_seconds"] = round(time.time() - started, 2)
     report["milestone_settings"] = [m.as_dict() for m in settings.milestones]
     return report
